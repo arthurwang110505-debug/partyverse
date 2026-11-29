@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { engineRoom } from "@/engine/participants";
-import type { ChairsGameState } from "@/engine/musicalChairs";
+import { MUSIC_MAX_SECONDS, SIT_SECONDS, type ChairsGameState } from "@/engine/musicalChairs";
 import { HostGameControls } from "@/components/game/HostGameControls";
 import { HostShell } from "@/components/game/HostShell";
 import { PlayerChip } from "@/components/game/PlayerChip";
@@ -18,6 +18,9 @@ export default function HostMusicalChairs() {
 
   const phase = state?.phase;
   // Accelerating metronome while the music phase runs (asset-free WebAudio).
+  // The tempo ramps over the longest possible song, not this round's real
+  // length, and every beat jitters — so the speed of the beat never tells the
+  // room how close the stop is.
   useEffect(() => {
     if (phase !== "music" || !state) return;
     const duration = Math.max(1, state.musicDuration || state.timeLeft);
@@ -29,7 +32,8 @@ export default function HostMusicalChairs() {
       if (stopped) return;
       sfx.playTick(520 + Math.random() * 160, 0.12);
       const elapsed = (performance.now() - start) / 1000;
-      const next = Math.max(120, 340 - 220 * Math.min(1, elapsed / duration));
+      const ramp = Math.min(1, elapsed / MUSIC_MAX_SECONDS);
+      const next = Math.max(120, 340 - 200 * ramp + (Math.random() * 60 - 30));
       timer = window.setTimeout(loop, next);
     };
     loop();
@@ -113,12 +117,18 @@ export default function HostMusicalChairs() {
           )}
         </header>
 
-        {state.phase !== "result" && (
+        {/* No countdown while the music plays: the stop must be a surprise. */}
+        {state.phase === "music" && (
+          <div className="mx-auto mb-6 max-w-md" role="status">
+            <p className="animate-pulse text-xl font-black text-cyan-200 md:text-2xl">🎵 音樂隨時會停…</p>
+          </div>
+        )}
+        {state.phase !== "result" && state.phase !== "music" && (
           <div className="mx-auto mb-6 max-w-md">
             <RoundTimer
               timeLeft={state.timeLeft}
-              total={state.phase === "music" ? Math.max(1, state.musicDuration || state.timeLeft) : state.phase === "sit" ? 3 : 3}
-              endLabel={state.phase === "music" ? "音樂停止" : state.phase === "sit" ? "沒有椅子！" : "下一階段"}
+              total={state.phase === "sit" ? SIT_SECONDS : 3}
+              endLabel={state.phase === "sit" ? "沒有椅子！" : "下一階段"}
             />
           </div>
         )}

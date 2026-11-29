@@ -17,6 +17,17 @@ export interface MoleSpawn {
 /** Tolerate taps that land a moment early/late (network + human reaction). */
 export const HIT_GRACE_BEFORE_MS = 250;
 export const HIT_GRACE_AFTER_MS = 450;
+/**
+ * Whacking an empty hole costs a point and stuns the hand briefly, so
+ * mashing every hole can no longer out-score aiming at the mole.
+ */
+export const MISS_PENALTY = 1;
+export const MISS_STUN_MS = 800;
+/**
+ * A tap that names the mole it saw (spawn hint) but arrives just after the
+ * grace window is network lag, not a miss: no point, but no penalty either.
+ */
+export const LATE_FORGIVE_MS = 1500;
 
 export function isMoleUp(spawn: MoleSpawn, now: number): boolean {
   return !spawn.hitBy && now >= spawn.startAt && now < spawn.endAt;
@@ -35,6 +46,8 @@ export interface MolesGameState {
   hits: Record<string, number>;
   misses: Record<string, number>;
   streaks: Record<string, number>;
+  /** playerId -> server time until which their taps are ignored (after a miss). */
+  stunnedUntil: Record<string, number>;
   totalHits: Record<string, number>;
   currentScores: Record<string, number>;
   lastHitPlayerId: string | null;
@@ -103,6 +116,7 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
       hits: {},
       misses: {},
       streaks: {},
+      stunnedUntil: {},
       totalHits: {},
       currentScores: initialScores(room.players),
       lastHitPlayerId: null,
@@ -123,21 +137,32 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
       return state;
     }
     const now = serverNow();
+    const stunnedUntil = state.stunnedUntil ?? {};
+    // Still dizzy from the last miss: the tap is ignored entirely.
+    if (now < (stunnedUntil[playerId] ?? 0)) return state;
     const spawns = Array.isArray(state.spawns) ? state.spawns : [];
-    const inWindow = (s: MoleSpawn | undefined): s is MoleSpawn =>
-      Boolean(s) &&
-      s!.cell === act.cell &&
-      !s!.hitBy &&
-      now >= s!.startAt - HIT_GRACE_BEFORE_MS &&
-      now < s!.endAt + HIT_GRACE_AFTER_MS;
+    const nearNow = (s: MoleSpawn | undefined): s is MoleSpawn =>
+      Boolean(s) && s!.cell === act.cell && now >= s!.startAt - HIT_GRACE_BEFORE_MS && now < s!.endAt + HIT_GRACE_AFTER_MS;
+    const inWindow = (s: MoleSpawn | undefined): s is MoleSpawn => nearNow(s) && !s!.hitBy;
     const hinted = typeof act.spawn === "number" ? spawns[act.spawn] : undefined;
     const spawn = inWindow(hinted) ? hinted : spawns.find(inWindow);
     if (!spawn) {
-      // Whacking air: no penalty, but the streak resets.
+      // Someone else whacked this mole first: too slow, not a miss.
+      if (spawns.some((s) => nearNow(s) && s.hitBy && s.hitBy !== playerId)) return state;
+      // The phone saw a live mole here, but the tap arrived late (network lag).
+      if (hinted && hinted.cell === act.cell && !hinted.hitBy && now >= hinted.startAt && now < hinted.endAt + LATE_FORGIVE_MS) {
+        return state;
+      }
+      // Whacking air: lose a point (never below zero), reset the streak, and get stunned.
       return {
         ...state,
         misses: { ...state.misses, [playerId]: (state.misses[playerId] ?? 0) + 1 },
         streaks: { ...state.streaks, [playerId]: 0 },
+        stunnedUntil: { ...stunnedUntil, [playerId]: now + MISS_STUN_MS },
+        currentScores: {
+          ...state.currentScores,
+          [playerId]: Math.max(0, (state.currentScores[playerId] ?? 0) - MISS_PENALTY),
+        },
       };
     }
     const streak = (state.streaks[playerId] ?? 0) + 1;
@@ -172,6 +197,7 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
         hits: {},
         misses: {},
         streaks: {},
+        stunnedUntil: {},
         lastHitPlayerId: null,
       };
     }

@@ -42,9 +42,12 @@ function initialScores(players: Room["players"]): Record<string, number> {
   return scores;
 }
 
+/** Longest possible music phase; the TV tempo ramps over this, not the real length. */
+export const MUSIC_MAX_SECONDS = 11;
+
 /** 5-11s of music, creeping shorter as the table shrinks. */
 function musicDurationFor(round: number): number {
-  const roll = 5 + Math.floor(Math.random() * 7);
+  const roll = 5 + Math.floor(Math.random() * (MUSIC_MAX_SECONDS - 4));
   return Math.max(4, roll - (round - 1));
 }
 
@@ -149,14 +152,40 @@ export const MusicalChairsEngine: GameEngine<ChairsGameState> = {
   },
 };
 
+/** Shuffle a copy (ties among non-tappers must not fall on seat/join order). */
+function shuffled<T>(items: T[], rnd: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Seat order for the end of a sit window, best to worst:
+ *  1. connected players who tapped, in tap order;
+ *  2. connected players who did not tap, in random order;
+ *  3. disconnected players (with or without a tap), in random order.
+ * The last seat loses, so a dropped phone is always out before anyone still playing.
+ */
+export function seatingOrder(
+  state: Pick<ChairsGameState, "survivors" | "sitOrder">,
+  connected: (id: string) => boolean,
+  rnd: () => number = Math.random,
+): string[] {
+  const online = state.survivors.filter(connected);
+  const offline = state.survivors.filter((id) => !connected(id));
+  const tappers = online
+    .filter((id) => state.sitOrder[id] !== undefined)
+    .sort((a, b) => state.sitOrder[a] - state.sitOrder[b]);
+  const idle = online.filter((id) => state.sitOrder[id] === undefined);
+  return [...tappers, ...shuffled(idle, rnd), ...shuffled(offline, rnd)];
+}
+
 function resolveSit(state: ChairsGameState, room: Room<ChairsGameState>): ChairsGameState {
   const connected = (id: string) => room.players[id]?.isConnected !== false;
-  // Tappers in tap order, then the rest (they got no chair at all).
-  const tappers = state.survivors
-    .filter((id) => state.sitOrder[id] !== undefined && connected(id))
-    .sort((a, b) => state.sitOrder[a] - state.sitOrder[b]);
-  const rest = state.survivors.filter((id) => !tappers.includes(id));
-  const seated = [...tappers, ...rest];
+  const seated = seatingOrder(state, connected);
   const chairs = seated.length - 1;
   const eliminated = seated[chairs] ?? null;
   const remaining = seated.slice(0, chairs);
@@ -164,6 +193,8 @@ function resolveSit(state: ChairsGameState, room: Room<ChairsGameState>): Chairs
 
   const isFinal = state.currentRound >= state.totalRounds;
   if (isFinal) {
+    // seatingOrder puts connected players first, so a dropped phone never takes the crown
+    // while someone still playing is left.
     const winner = remaining[0] ?? null;
     if (winner) scores[winner] = (scores[winner] ?? 0) + FINAL_POINTS;
     return {
@@ -180,7 +211,8 @@ function resolveSit(state: ChairsGameState, room: Room<ChairsGameState>): Chairs
     };
   }
 
-  for (const id of remaining) scores[id] = (scores[id] ?? 0) + SURVIVE_POINTS;
+  // Only players who are actually still here earn the survival bonus.
+  for (const id of remaining) if (connected(id)) scores[id] = (scores[id] ?? 0) + SURVIVE_POINTS;
   return {
     ...state,
     phase: "round_reveal",

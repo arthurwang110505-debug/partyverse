@@ -29,6 +29,14 @@ interface HostShellProps {
  *
  * Game-specific sounds (bomb explosions, join chimes) stay in their views.
  */
+/** Phases whose deadline is secret (e.g. when the musical-chairs music stops). */
+const HIDDEN_TIMER_PHASES: Record<string, readonly string[]> = {
+  musicalchairs: ["music"],
+};
+export function isHiddenTimerPhase(gameId: string | undefined, phase: string | undefined): boolean {
+  return Boolean(gameId && phase && HIDDEN_TIMER_PHASES[gameId]?.includes(phase));
+}
+
 export function HostShell({ children, className, wide = true }: HostShellProps) {
   const { room } = useRoom();
   const game = GAMES.find((g) => g.id === room?.gameId);
@@ -42,11 +50,14 @@ export function HostShell({ children, className, wide = true }: HostShellProps) 
   const phase = state?.phase;
 
   const lastTick = useRef<number | undefined>(undefined);
+  const timerHidden = isHiddenTimerPhase(room?.gameId, phase);
   useEffect(() => {
     if (timeLeft === undefined || timeLeft === lastTick.current) return;
     lastTick.current = timeLeft;
+    // Phases whose end must be a surprise get no audible final-5s countdown.
+    if (timerHidden) return;
     if (timeLeft > 0 && timeLeft <= 5) sfx.playTick(620, 0.05);
-  }, [timeLeft]);
+  }, [timeLeft, timerHidden]);
 
   const lastPhase = useRef<string | undefined>(undefined);
   useEffect(() => {
