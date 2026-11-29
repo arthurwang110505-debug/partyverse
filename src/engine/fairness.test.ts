@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Room } from "@/types";
-import { testRoom } from "@/test/fixtures";
+import { startPlayingRoom, testRoom } from "@/test/fixtures";
+import { applyRoomAction } from "@/lib/gameSession";
 import { isHiddenTimerPhase } from "@/components/game/HostShell";
 import { getGameEngine } from "./index";
+import { MAX_TAP_LAG_MS, tapTime } from "./clock";
+import { FIRST_CORRECT_BONUS, type BrainGameState } from "./brainTeaser";
+import type { FollowGameState } from "./followMe";
+import type { SongGameState } from "./song3Seconds";
 import { SIT_SECONDS, seatingOrder, type ChairsGameState } from "./musicalChairs";
 import {
   LATE_FORGIVE_MS,
@@ -214,5 +219,182 @@ describe("musicalchairs fairness: disconnected players and ties", () => {
     expect(isHiddenTimerPhase("musicalchairs", "sit")).toBe(false);
     expect(isHiddenTimerPhase("whackmoles", "hunting")).toBe(false);
     expect(isHiddenTimerPhase(undefined, "music")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2: speed and ordering are judged by when the player tapped, not by
+// when their write happened to land in the room.
+// ---------------------------------------------------------------------------
+
+describe("tapTime: trusting the phone's tap stamp within a tight window", () => {
+  it("uses a plausible stamp and falls back to the apply time otherwise", () => {
+    const now = 10_000;
+    expect(tapTime({ at: 9_000 }, now)).toBe(9_000);
+    expect(tapTime({ at: now - MAX_TAP_LAG_MS }, now)).toBe(now - MAX_TAP_LAG_MS);
+    // Too old (back-dating) or too far in the future: ignore the claim.
+    expect(tapTime({ at: now - MAX_TAP_LAG_MS - 1 }, now)).toBe(now);
+    expect(tapTime({ at: now + 5_000 }, now)).toBe(now);
+    // Small clock skew into the future is tolerated but capped at now.
+    expect(tapTime({ at: now + 100 }, now)).toBe(now);
+    // Missing / junk stamps (older clients) use the apply time.
+    expect(tapTime({}, now)).toBe(now);
+    expect(tapTime({ at: "9000" }, now)).toBe(now);
+    expect(tapTime(null, now)).toBe(now);
+    // Never earlier than the moment the window opened.
+    expect(tapTime({ at: 8_500 }, now, 9_200)).toBe(9_200);
+  });
+});
+
+describe("brainteaser: speed points and first-correct bonus follow the tap", () => {
+  it("an earlier tap that arrives later still earns more speed points and the +5", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const engine = getGameEngine("brainteaser")!;
+    const room = playing<BrainGameState>("brainteaser", 3);
+    room.gameState = { ...room.gameState, questionStartedAt: T0 };
+    const answer = room.gameState.riddle.answer;
+
+    // p2 tapped at +3.8s and their write landed first, at +4s...
+    at(T0 + 4_000);
+    room.gameState = engine.handlePlayerAction(room, "p2", { type: "answer", choice: answer, at: T0 + 3_800 });
+    // ...p1 tapped at +2.5s but a slow hop landed it at +4.4s.
+    at(T0 + 4_400);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "answer", choice: answer, at: T0 + 2_500 });
+    expect(room.gameState.roundPoints.p1).toBeGreaterThan(room.gameState.roundPoints.p2);
+    const wrong = room.gameState.options.find((o) => o !== answer)!;
+    room.gameState = engine.handlePlayerAction(room, "p3", { type: "answer", choice: wrong, at: T0 + 4_500 });
+
+    expect(room.gameState.phase).toBe("reveal");
+    const before = { p1: room.gameState.roundPoints.p1, p2: room.gameState.roundPoints.p2 };
+    // Re-derive the expected bonus: p1 (earliest tap) gets +5, p2 does not.
+    const total = Math.max(10, room.settings.timer ?? 20) * 1000;
+    const speed = (ms: number) => Math.max(0, Math.round(10 * (1 - ms / total)));
+    expect(before.p1).toBe(10 + speed(2_500) + FIRST_CORRECT_BONUS);
+    expect(before.p2).toBe(10 + speed(3_800));
+    expect(room.gameState.currentScores.p1).toBe(before.p1);
+    expect(room.gameState.roundPoints.p3).toBe(0);
+  });
+
+  it("a retried transaction (same action applied later) scores identically", () => {
+    vi.useFakeTimers();
+    const now = T0;
+    at(now);
+    const base = startPlayingRoom(testRoom("brainteaser", 3), now);
+    const answer = (base.privateHost?.riddle as { answer: string } | undefined)?.answer;
+    expect(answer).toBeTruthy();
+    const expected = {
+      gameId: base.gameId,
+      phase: base.gameState.phase,
+      round: base.gameState.currentRound,
+      startedAt: base.startedAt,
+    };
+    const action = { type: "answer", choice: answer, at: now + 1_500 };
+    const score = (applyAt: number) => {
+      at(applyAt);
+      const room = applyRoomAction(base, "p1", action, expected, applyAt);
+      return (room.gameState as { currentScores: Record<string, number> }).currentScores.p1;
+    };
+    // First attempt lands at +1.6s; a contended retry lands at +3.2s.
+    expect(score(now + 1_600)).toBe(score(now + 3_200));
+    expect(score(now + 1_600)).toBeGreaterThan(10);
+  });
+});
+
+describe("followme: the crown and speed points follow the tap", () => {
+  it("the earliest correct tap takes fastestId even when it arrives second", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const engine = getGameEngine("followme")!;
+    const room = playing<FollowGameState>("followme", 3);
+    room.gameState = { ...room.gameState, commandStartedAt: T0 };
+    const command = room.gameState.command;
+
+    at(T0 + 1_500);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "act", choice: command, at: T0 + 1_200 });
+    expect(room.gameState.fastestId).toBe("p1");
+    at(T0 + 1_700);
+    room.gameState = engine.handlePlayerAction(room, "p2", { type: "act", choice: command, at: T0 + 600 });
+    expect(room.gameState.fastestId).toBe("p2");
+    expect(room.gameState.roundPoints.p2).toBeGreaterThan(room.gameState.roundPoints.p1);
+  });
+});
+
+describe("song3seconds: the speed bonus follows the tap", () => {
+  it("records the response time from the tap stamp", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const engine = getGameEngine("song3seconds")!;
+    const room = playing<SongGameState>("song3seconds", 3);
+    room.gameState = { ...room.gameState, phase: "answering", roundStartTime: T0, timeLeft: 8 };
+    at(T0 + 3_000);
+    const choice = room.gameState.currentSong.options[0];
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "answer", choice, at: T0 + 1_400 });
+    expect(room.gameState.answerTimes.p1).toBe(1_400);
+  });
+});
+
+describe("whackmoles: a real hit is not lost to network lag", () => {
+  it("judges the hit window at the tap, even when it is applied after the window closed", () => {
+    vi.useFakeTimers();
+    const engine = getGameEngine("whackmoles")!;
+    const room = huntingRoom([{ cell: 6, startAt: T0 + 1_000, endAt: T0 + 2_000 }]);
+    room.gameState = { ...room.gameState, roundStartedAt: T0 };
+    // Tapped at +1.9s (in the window); a retried write applied it at +3.4s.
+    at(T0 + 3_400);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "whack", cell: 6, at: T0 + 1_900 });
+    expect(room.gameState.spawns[0].hitBy).toBe("p1");
+    expect(room.gameState.currentScores.p1).toBe(1);
+  });
+});
+
+describe("musicalchairs: seats are ranked by tap time, not arrival", () => {
+  it("an earlier tap that arrives later still gets the better seat", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const engine = getGameEngine("musicalchairs")!;
+    const room = playing<ChairsGameState>("musicalchairs", 3);
+    room.gameState = { ...room.gameState, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: T0 };
+
+    at(T0 + 700);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "sit", at: T0 + 600 });
+    at(T0 + 900);
+    room.gameState = engine.handlePlayerAction(room, "p3", { type: "sit", at: T0 + 800 });
+    // p2's tap was the fastest of all, but their phone was slowest to deliver it.
+    at(T0 + 1_100);
+    room.gameState = engine.handlePlayerAction(room, "p2", { type: "sit", at: T0 + 400 });
+    expect(room.gameState.sitOrder).toEqual({ p2: 1, p1: 2, p3: 3 });
+
+    room.gameState = { ...room.gameState, timeLeft: 1 };
+    const next = engine.updateGameState(room);
+    expect(next.roundEliminatedId).toBe("p3");
+  });
+
+  it("a tap cannot be dated before the music stopped", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const engine = getGameEngine("musicalchairs")!;
+    const room = playing<ChairsGameState>("musicalchairs", 3);
+    room.gameState = { ...room.gameState, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: T0 };
+    at(T0 + 300);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "sit", at: T0 + 200 });
+    at(T0 + 500);
+    // Claims to have tapped a second before the stop: clamped to the stop itself.
+    room.gameState = engine.handlePlayerAction(room, "p2", { type: "sit", at: T0 - 1_000 });
+    expect(room.gameState.sitAt?.p2).toBe(T0);
+    expect(room.gameState.sitOrder.p2).toBe(1);
+  });
+
+  it("the sit window records when the music stopped", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const engine = getGameEngine("musicalchairs")!;
+    const room = playing<ChairsGameState>("musicalchairs", 3);
+    room.gameState = { ...room.gameState, phase: "music", timeLeft: 1, musicDuration: 5 };
+    at(T0 + 5_000);
+    const next = engine.updateGameState(room);
+    expect(next.phase).toBe("sit");
+    expect(next.sitStartedAt).toBe(T0 + 5_000);
+    expect(next.sitAt).toEqual({});
   });
 });

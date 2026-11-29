@@ -60,7 +60,7 @@ export default function PlayWhackMoles() {
     vibrate(spawn >= 0 ? 30 : taken ? 10 : [20, 40, 20]);
     // High-frequency taps: toast at most once every 4s if the connection dies.
     await submit(
-      { type: "whack", cell, ...(spawn >= 0 ? { spawn } : {}) },
+      { type: "whack", cell, at: t, ...(spawn >= 0 ? { spawn } : {}) },
       { failMessage: "敲擊沒送出，檢查連線", throttleMs: 4000 },
     );
   };

@@ -1,5 +1,6 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { topScorers } from "./scoring";
+import { serverNow, tapTime } from "./clock";
 
 export const CHAIRS_GAME_ID = "musicalchairs";
 
@@ -15,8 +16,12 @@ export interface ChairsGameState {
   eliminatedPlayerIds: string[];
   /** Seconds of music for the current/last round (for the TV metronome). */
   musicDuration: number;
-  /** playerId -> tap sequence index (1-based). */
+  /** playerId -> seat rank (1-based), ordered by tap time. */
   sitOrder: Record<string, number>;
+  /** playerId -> server-clock tap time; ranks taps by when they happened, not when they arrived. */
+  sitAt?: Record<string, number>;
+  /** Server-clock moment the music stopped (no tap can be dated earlier). */
+  sitStartedAt?: number;
   roundEliminatedId: string | null;
   lastStandId: string | null;
   currentScores: Record<string, number>;
@@ -26,6 +31,8 @@ export interface ChairsGameState {
 
 export interface SitAction {
   type: "sit";
+  /** Server-clock ms when the player tapped (see `tapTime`). */
+  at?: number;
 }
 
 export type ChairsAction = SitAction;
@@ -82,8 +89,13 @@ export const MusicalChairsEngine: GameEngine<ChairsGameState> = {
     if (act?.type !== "sit") return state;
     if (!state.survivors.includes(playerId)) return state;
     if (state.sitOrder[playerId] !== undefined) return state; // only the first tap counts
-    const last = Math.max(0, ...Object.values(state.sitOrder));
-    return { ...state, sitOrder: { ...state.sitOrder, [playerId]: last + 1 } };
+    const at = tapTime(act, serverNow(), state.sitStartedAt ?? -Infinity);
+    // Legacy rooms without tap times keep their arrival order.
+    const sitAt: Record<string, number> = { ...(state.sitAt ?? {}) };
+    const legacyAt = state.sitStartedAt ?? 0;
+    for (const id of Object.keys(state.sitOrder)) if (sitAt[id] === undefined) sitAt[id] = Math.min(legacyAt, at);
+    sitAt[playerId] = at;
+    return { ...state, sitAt, sitOrder: rankByTapTime(sitAt, state.sitOrder, playerId) };
   },
 
   updateGameState(room) {
@@ -98,7 +110,7 @@ export const MusicalChairsEngine: GameEngine<ChairsGameState> = {
 
     if (state.phase === "music") {
       if (state.timeLeft > 1) return { ...state, timeLeft: state.timeLeft - 1 };
-      return { ...state, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {} };
+      return { ...state, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: serverNow() };
     }
 
     if (state.phase === "sit") {
@@ -151,6 +163,20 @@ export const MusicalChairsEngine: GameEngine<ChairsGameState> = {
     return room.gameState?.currentScores ?? {};
   },
 };
+
+/**
+ * Seat ranks (1 = first) from tap times. Equal times keep the earlier arrival
+ * ahead; the newcomer goes after anyone who tapped at the same instant.
+ */
+function rankByTapTime(
+  sitAt: Record<string, number>,
+  previous: Record<string, number>,
+  newcomer: string,
+): Record<string, number> {
+  const arrival = (id: string) => (id === newcomer ? Infinity : previous[id] ?? Infinity);
+  const ids = Object.keys(sitAt).sort((a, b) => sitAt[a] - sitAt[b] || arrival(a) - arrival(b));
+  return Object.fromEntries(ids.map((id, i) => [id, i + 1]));
+}
 
 /** Shuffle a copy (ties among non-tappers must not fall on seat/join order). */
 function shuffled<T>(items: T[], rnd: () => number): T[] {

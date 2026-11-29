@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
+import { serverNow } from "@/engine/clock";
 import { useSubmitAction } from "@/hooks/useSubmitAction";
 import { engineRoom } from "@/engine/participants";
 import type { ChairsGameState } from "@/engine/musicalChairs";
@@ -35,10 +36,12 @@ export default function PlayMusicalChairs() {
 
   const sit = async () => {
     if (hasSitting || pending) return;
+    // Seats are ranked by this tap time, not by which write reaches the room first.
+    const at = serverNow();
     vibrate(40);
     setPending(true);
     const ok = await submit(
-      { type: "sit" },
+      { type: "sit", at },
       { failMessage: "坐下失敗，請再試一次", throttleMs: 1500 },
     );
     if (ok) setHasSitting(true);

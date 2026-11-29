@@ -1,6 +1,6 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { topScorers } from "./scoring";
-import { serverNow } from "./clock";
+import { serverNow, tapTime } from "./clock";
 
 export const MOLES_GAME_ID = "whackmoles";
 
@@ -60,6 +60,8 @@ export interface WhackAction {
   cell: number;
   /** Index of the spawn the phone saw; optional for older clients. */
   spawn?: number;
+  /** Server-clock ms when the player tapped (see `tapTime`). */
+  at?: number;
 }
 
 export type MolesAction = WhackAction;
@@ -136,7 +138,9 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
     if (act?.type !== "whack" || typeof act.cell !== "number" || !Number.isInteger(act.cell) || act.cell < 0 || act.cell > 8) {
       return state;
     }
-    const now = serverNow();
+    // Judge the tap against the mole windows at the moment it was made, so a
+    // slow hop or a retried transaction cannot turn a real hit into a miss.
+    const now = tapTime(act, serverNow(), state.roundStartedAt || -Infinity);
     const stunnedUntil = state.stunnedUntil ?? {};
     // Still dizzy from the last miss: the tap is ignored entirely.
     if (now < (stunnedUntil[playerId] ?? 0)) return state;

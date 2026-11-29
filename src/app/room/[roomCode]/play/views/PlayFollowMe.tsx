@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
+import { serverNow } from "@/engine/clock";
 import { useSubmitAction } from "@/hooks/useSubmitAction";
 import { FOLLOW_ACTIONS, type FollowGameState } from "@/engine/followMe";
 import { PlayShell } from "@/components/game/PlayShell";
@@ -36,9 +37,11 @@ export default function PlayFollowMe() {
 
   const act = async (choice: number) => {
     if (state.phase !== "command" || answered || sending) return;
+    // Stamp the tap on the shared clock before any await: speed is judged from here.
+    const at = serverNow();
     setSending(true);
     vibrate(25);
-    const ok = await submit({ type: "act", choice }, { failMessage: "送出失敗，請再試一次", throttleMs: 3000 });
+    const ok = await submit({ type: "act", choice, at }, { failMessage: "送出失敗，請再試一次", throttleMs: 3000 });
     if (!ok) setSending(false);
   };
 

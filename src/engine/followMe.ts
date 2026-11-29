@@ -1,6 +1,6 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { topScorers } from "./scoring";
-import { serverNow } from "./clock";
+import { serverNow, tapTime } from "./clock";
 
 export const FOLLOW_GAME_ID = "followme";
 
@@ -36,8 +36,10 @@ export interface FollowGameState {
   answers: Record<string, number>;
   roundPoints: Record<string, number>;
   streaks: Record<string, number>;
-  /** First correct tapper of the current command (crown on the reveal). */
+  /** First correct tapper of the current command (crown on the reveal), by tap time. */
   fastestId: string | null;
+  /** Server-clock tap time of `fastestId`, so a slower-arriving earlier tap can take the crown. */
+  fastestAt?: number | null;
   currentScores: Record<string, number>;
   winnerId: string | null;
   winnerIds: string[];
@@ -46,6 +48,8 @@ export interface FollowGameState {
 export interface FollowActAction {
   type: "act";
   choice: number;
+  /** Server-clock ms when the player tapped (see `tapTime`). */
+  at?: number;
 }
 
 export type FollowAction = FollowActAction;
@@ -91,6 +95,7 @@ function commandState(
     answers: {},
     roundPoints: {},
     fastestId: null,
+    fastestAt: null,
   };
 }
 
@@ -136,17 +141,22 @@ export const FollowMeEngine: GameEngine<FollowGameState> = {
     const scores = { ...state.currentScores };
     const streaks = { ...state.streaks };
     let fastestId = state.fastestId;
+    let fastestAt = state.fastestAt ?? null;
 
     if (act.choice === state.command) {
       const total = state.commandDuration * 1000;
-      const elapsed = Math.max(0, serverNow() - state.commandStartedAt);
+      const at = tapTime(act, serverNow(), state.commandStartedAt);
+      const elapsed = Math.max(0, at - state.commandStartedAt);
       const speed = Math.max(0, Math.round(10 * (1 - elapsed / total)));
       const streak = (streaks[playerId] ?? 0) + 1;
       const bonus = streak >= STREAK_FROM ? STREAK_BONUS : 0;
       roundPoints[playerId] = 10 + speed + bonus;
       scores[playerId] = (scores[playerId] ?? 0) + roundPoints[playerId];
       streaks[playerId] = streak;
-      if (!fastestId) fastestId = playerId;
+      if (!fastestId || fastestAt === null || at < fastestAt) {
+        fastestId = playerId;
+        fastestAt = at;
+      }
     } else {
       roundPoints[playerId] = -WRONG_PENALTY;
       // Wrong taps never drag a total below zero; this is a party, not a debt.
@@ -154,7 +164,7 @@ export const FollowMeEngine: GameEngine<FollowGameState> = {
       streaks[playerId] = 0;
     }
 
-    const next: FollowGameState = { ...state, answers, roundPoints, streaks, fastestId, currentScores: scores };
+    const next: FollowGameState = { ...state, answers, roundPoints, streaks, fastestId, fastestAt, currentScores: scores };
     const online = Object.keys(room.players).filter((id) => room.players[id]?.isConnected !== false);
     return online.every((id) => answers[id] !== undefined) ? reveal(next) : next;
   },

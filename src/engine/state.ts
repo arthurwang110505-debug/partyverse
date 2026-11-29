@@ -20,11 +20,11 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
   },
   realbattle: { arrays: ["items"], maps: ["positions"] },
   mysteryroom: { arrays: [], maps: ["playerClues"] },
-  musicalchairs: { arrays: ["survivors", "eliminatedPlayerIds"], maps: ["sitOrder"] },
+  musicalchairs: { arrays: ["survivors", "eliminatedPlayerIds"], maps: ["sitOrder", "sitAt"] },
   whackmoles: { arrays: ["spawns"], maps: ["hits", "misses", "streaks", "stunnedUntil", "totalHits"] },
   simonsays: { arrays: ["outThisRound", "maxedOut"], maps: ["playerProgress"] },
   wordchain: { arrays: ["chain", "objectors"], maps: ["votes"] },
-  brainteaser: { arrays: ["options", "riddleOrder", "usedPromptIds"], maps: ["answers", "roundPoints"] },
+  brainteaser: { arrays: ["options", "riddleOrder", "usedPromptIds"], maps: ["answers", "roundPoints", "correctAt"] },
   followme: { arrays: [], maps: ["answers", "roundPoints", "streaks"] },
 };
 export function arrayValue(value: unknown): unknown[] {

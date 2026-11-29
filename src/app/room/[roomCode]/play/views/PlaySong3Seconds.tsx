@@ -1,6 +1,7 @@
 "use client";
 
 import { useRoom } from "@/providers/RoomContext";
+import { serverNow } from "@/engine/clock";
 import { useToast } from "@/providers/ToastProvider";
 import { useGameViewState } from "@/hooks/useGameViewState";
 import { lyricMask, type SongGameState } from "@/engine/song3Seconds";
@@ -23,9 +24,11 @@ export default function PlaySong3Seconds() {
   const mask = state.lyricClue ?? (state.currentSong ? lyricMask(state.currentSong, state.lyricRevealed ?? 0) : []);
 
   const handleSelect = async (choice: string) => {
+    // Stamp the tap on the shared clock before any await: speed is judged from here.
+    const at = serverNow();
     vibrate(20);
     try {
-      await submitAction({ type: "answer", choice });
+      await submitAction({ type: "answer", choice, at });
     } catch {
       toast("搶答失敗，請再試一次");
     }

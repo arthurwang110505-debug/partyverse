@@ -1,4 +1,4 @@
-import { serverNow } from "./clock";
+import { serverNow, tapTime } from "./clock";
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 
 export const SONG_GAME_ID = "song3seconds";
@@ -132,6 +132,8 @@ export interface SongGameState {
 export interface SongAnswerAction {
   type: "answer";
   choice: string;
+  /** Server-clock ms when the player tapped (see `tapTime`). */
+  at?: number;
 }
 
 function initialScores(players: Room["players"]): Record<string, number> {
@@ -195,8 +197,9 @@ export const Song3SecondsEngine: GameEngine<SongGameState> = {
     if (act?.type !== "answer" || typeof act.choice !== "string") return state;
     if (state.playerAnswers[playerId]) return state; // Already answered
 
-    const now = serverNow();
-    const elapsed = Math.max(100, now - state.roundStartTime);
+    // Time the answer from the tap, not from when the write landed in the room.
+    const at = tapTime(act, serverNow(), state.roundStartTime);
+    const elapsed = Math.max(100, at - state.roundStartTime);
     const answers = { ...state.playerAnswers, [playerId]: act.choice };
     const times = { ...state.answerTimes, [playerId]: elapsed };
 
