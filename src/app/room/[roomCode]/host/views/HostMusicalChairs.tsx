@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { engineRoom } from "@/engine/participants";
-import { MUSIC_MAX_SECONDS, SIT_SECONDS, type ChairsGameState } from "@/engine/musicalChairs";
+import { MUSIC_MAX_SECONDS, SIT_SECONDS, visibleSitSeconds, type ChairsGameState } from "@/engine/musicalChairs";
 import { HostGameControls } from "@/components/game/HostGameControls";
 import { HostShell } from "@/components/game/HostShell";
 import { PlayerChip } from "@/components/game/PlayerChip";
@@ -126,7 +126,7 @@ export default function HostMusicalChairs() {
         {state.phase !== "result" && state.phase !== "music" && (
           <div className="mx-auto mb-6 max-w-md">
             <RoundTimer
-              timeLeft={state.timeLeft}
+              timeLeft={state.phase === "sit" ? visibleSitSeconds(state.timeLeft) : state.timeLeft}
               total={state.phase === "sit" ? SIT_SECONDS : 3}
               endLabel={state.phase === "sit" ? "沒有椅子！" : "下一階段"}
             />

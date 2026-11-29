@@ -41,6 +41,8 @@ import { normalizeSettings } from "@/constants/gameSettings";
 import {
   advanceRoomGame,
   advanceRoomSession,
+  relayRoomClock,
+  shouldRelayClock,
   applyRoomAction,
   actionContextKey,
   claimRoomHost,
@@ -196,6 +198,9 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   // providers, so without this the host screen would come up empty right after a
   // successful create and the room gate would bounce the host to /join/<code>.
   const [room, setRoom] = useState<Room | null>(() => readResumableSession()?.room ?? null);
+  // Latest snapshot for interval callbacks that must not restart on every update.
+  const roomRef = useRef<Room | null>(room);
+  roomRef.current = room;
   const [player, setPlayer] = useState<Player | null>(() => readResumableSession()?.player ?? null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(() => readResumableSession() === null);
@@ -1031,6 +1036,43 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", wake);
     };
   }, [tickingRoomId, tickingStatus, tickingHostId, tickingUserId]);
+
+  // Backup clock: when the host stops ticking (TV asleep, host phone in the
+  // background), one connected player phone keeps the stored deadlines moving.
+  // The check is local and free; only the phone whose turn it is writes, and
+  // the transaction re-checks against the latest room so a returning host
+  // simply takes over again.
+  const relayRoomId = room?.id;
+  const relayStatus = room?.status;
+  const relayIsHost = Boolean(room && user && room.hostPlayerId === user.uid);
+  useEffect(() => {
+    if (!relayRoomId || !tickingUserId || relayStatus !== "PLAYING" || relayIsHost) return;
+    const roomId = relayRoomId;
+    const uid = tickingUserId;
+    let inFlight = false;
+    const relay = async () => {
+      const snapshot = roomRef.current;
+      if (inFlight || !snapshot || snapshot.id !== roomId) return;
+      if (!shouldRelayClock(snapshot, uid, Date.now() + serverOffset.current)) return;
+      inFlight = true;
+      try {
+        const apply = (current: Room) => relayRoomClock(current, uid, Date.now() + serverOffset.current);
+        if (db && !localModeRef.current) {
+          await runTransaction(ref(db, `rooms/${roomId}`), (current) =>
+            current ? stripUndefined(apply(current as Room)) : undefined,
+          );
+        } else {
+          await updateLocalRoom(roomId, apply);
+        }
+      } catch (error) {
+        console.warn("[partyverse] clock relay failed:", error);
+      } finally {
+        inFlight = false;
+      }
+    };
+    const id = setInterval(() => void relay(), TICK_MS);
+    return () => clearInterval(id);
+  }, [relayRoomId, relayStatus, relayIsHost, tickingUserId]);
 
   // A provider that mounted with a resumed room may not have resolved Firebase
   // auth yet; the resumed player record carries the same identity.

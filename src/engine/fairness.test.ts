@@ -1,14 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Room } from "@/types";
 import { startPlayingRoom, testRoom } from "@/test/fixtures";
-import { applyRoomAction } from "@/lib/gameSession";
+import {
+  advanceRoomGame,
+  applyRoomAction,
+  claimRoomHost,
+  clockRelayRank,
+  relayRoomClock,
+  shouldRelayClock,
+} from "@/lib/gameSession";
+import { CLOCK_RELAY_AFTER_MS, CLOCK_RELAY_STEP_MS, HOST_STALE_MS } from "@/constants/room";
 import { isHiddenTimerPhase } from "@/components/game/HostShell";
 import { getGameEngine } from "./index";
 import { MAX_TAP_LAG_MS, tapTime } from "./clock";
 import { FIRST_CORRECT_BONUS, type BrainGameState } from "./brainTeaser";
 import type { FollowGameState } from "./followMe";
 import type { SongGameState } from "./song3Seconds";
-import { SIT_SECONDS, seatingOrder, type ChairsGameState } from "./musicalChairs";
+import {
+  SIT_PHASE_SECONDS,
+  SIT_SECONDS,
+  seatingOrder,
+  visibleSitSeconds,
+  type ChairsGameState,
+} from "./musicalChairs";
 import {
   LATE_FORGIVE_MS,
   MISS_STUN_MS,
@@ -396,5 +410,143 @@ describe("musicalchairs: seats are ranked by tap time, not arrival", () => {
     expect(next.phase).toBe("sit");
     expect(next.sitStartedAt).toBe(T0 + 5_000);
     expect(next.sitAt).toEqual({});
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3: a silent host (TV asleep, host phone backgrounded) must not freeze
+// the game for everyone.
+// ---------------------------------------------------------------------------
+
+describe("clock relay: a player phone keeps time while the host is silent", () => {
+  const started = () => startPlayingRoom(testRoom("brainteaser", 3), T0);
+
+  it("nobody relays while the host is ticking", () => {
+    const room = started();
+    const now = T0 + CLOCK_RELAY_AFTER_MS;
+    for (const id of ["tv", "p1", "p2", "p3"]) expect(shouldRelayClock(room, id, now)).toBe(false);
+  });
+
+  it("the first backup relays after a few silent seconds; the next waits for it", () => {
+    const room = started();
+    const now = T0 + CLOCK_RELAY_AFTER_MS + 500;
+    expect(clockRelayRank(room, "p1")).toBe(0);
+    expect(clockRelayRank(room, "p2")).toBe(1);
+    expect(shouldRelayClock(room, "p1", now)).toBe(true);
+    expect(shouldRelayClock(room, "p2", now)).toBe(false);
+    expect(shouldRelayClock(room, "tv", now)).toBe(false); // the host itself uses its own tick
+  });
+
+  it("relays immediately when the host has disconnected", () => {
+    const room = started();
+    room.players.tv = { ...room.players.tv, isConnected: false };
+    expect(shouldRelayClock(room, "p1", T0 + 100)).toBe(true);
+  });
+
+  it("if the first backup is asleep too, the next phone steps in", () => {
+    const room = { ...started(), lastRelayAt: T0 + 4_000 };
+    // p1 relayed at +4s and then went quiet.
+    const quiet = T0 + 4_000;
+    expect(shouldRelayClock(room, "p2", quiet + CLOCK_RELAY_AFTER_MS + CLOCK_RELAY_STEP_MS - 100)).toBe(false);
+    expect(shouldRelayClock(room, "p2", quiet + CLOCK_RELAY_AFTER_MS + CLOCK_RELAY_STEP_MS + 100)).toBe(true);
+    // p3 waits one more step.
+    expect(shouldRelayClock(room, "p3", quiet + CLOCK_RELAY_AFTER_MS + CLOCK_RELAY_STEP_MS + 100)).toBe(false);
+    expect(shouldRelayClock(room, "p3", quiet + CLOCK_RELAY_AFTER_MS + 2 * CLOCK_RELAY_STEP_MS + 100)).toBe(true);
+  });
+
+  it("disconnected players and late spectators are skipped as backups", () => {
+    const room = started();
+    room.players.p1 = { ...room.players.p1, isConnected: false };
+    room.players.late = { ...room.players.p2, id: "late", nickname: "late" };
+    expect(clockRelayRank(room, "p2")).toBe(0);
+    expect(clockRelayRank(room, "late")).toBe(-1);
+    expect(shouldRelayClock(room, "late", T0 + 60_000)).toBe(false);
+  });
+
+  it("relaying advances deadlines without touching host ownership or the host heartbeat", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const room = started();
+    const deadline = (room.gameState as { phaseEndsAt: number }).phaseEndsAt;
+    at(deadline + 1_000);
+    const next = relayRoomClock(room, "p1", deadline + 1_000);
+    expect((next.gameState as { phase: string }).phase).toBe("reveal");
+    expect(next.lastRelayAt).toBe(deadline + 1_000);
+    expect(next.lastTickAt).toBe(room.lastTickAt);
+    expect(next.hostPlayerId).toBe("tv");
+    // The host never relays for itself: nothing changes.
+    expect(relayRoomClock(room, "tv", deadline + 1_000)).toBe(room);
+    // While p1 keeps relaying, p2 stays quiet.
+    expect(shouldRelayClock(next, "p2", deadline + 1_900)).toBe(false);
+  });
+
+  it("a returning host and a relay on the same deadline never double-advance", () => {
+    vi.useFakeTimers();
+    at(T0);
+    const room = started();
+    const deadline = (room.gameState as { phaseEndsAt: number }).phaseEndsAt;
+    const now = deadline + 500;
+    at(now);
+    const relayed = relayRoomClock(room, "p1", now);
+    const thenHost = advanceRoomGame(relayed, now, true);
+    expect((thenHost.gameState as { phase: string; currentRound: number }).phase).toBe("reveal");
+    expect((thenHost.gameState as { currentRound: number }).currentRound).toBe(1);
+  });
+
+  it("a whole match finishes on relayed ticks alone when the TV never comes back", () => {
+    vi.useFakeTimers();
+    at(T0);
+    let room = startPlayingRoom(testRoom("brainteaser", 3), T0);
+    room.players.tv = { ...room.players.tv, isConnected: false };
+    let now = T0;
+    for (let i = 0; i < 2_000 && room.status === "PLAYING"; i++) {
+      now += 1_000;
+      at(now);
+      room = relayRoomClock(room, "p1", now);
+    }
+    expect(room.status).toBe("RESULTS");
+    expect(room.hostPlayerId).toBe("tv");
+  });
+
+  it("the takeover button is offered after 10s of silence (was 20s)", () => {
+    const room = started();
+    expect(HOST_STALE_MS).toBe(10_000);
+    expect(claimRoomHost(room, "p1", "tv", T0 + HOST_STALE_MS - 100)).toBeNull();
+    expect(claimRoomHost(room, "p1", "tv", T0 + HOST_STALE_MS + 100)?.hostPlayerId).toBe("p1");
+  });
+});
+
+describe("musicalchairs grace second: late delivery counts, late taps do not", () => {
+  function sitRoom() {
+    vi.useFakeTimers();
+    at(T0);
+    const room = playing<ChairsGameState>("musicalchairs", 3);
+    room.gameState = { ...room.gameState, phase: "sit", timeLeft: SIT_PHASE_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: T0 };
+    return room;
+  }
+
+  it("the visible countdown ends a second before the phase resolves", () => {
+    expect(SIT_PHASE_SECONDS).toBe(SIT_SECONDS + 1);
+    expect(visibleSitSeconds(SIT_PHASE_SECONDS)).toBe(SIT_SECONDS);
+    expect(visibleSitSeconds(1)).toBe(0);
+  });
+
+  it("a tap made at 2.9s that arrives at 3.6s still takes a seat", () => {
+    const engine = getGameEngine("musicalchairs")!;
+    const room = sitRoom();
+    at(T0 + 3_600);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "sit", at: T0 + 2_900 });
+    expect(room.gameState.sitOrder.p1).toBe(1);
+  });
+
+  it("a tap made after the visible window is rejected", () => {
+    const engine = getGameEngine("musicalchairs")!;
+    const room = sitRoom();
+    at(T0 + 3_400);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "sit", at: T0 + 3_200 });
+    expect(room.gameState.sitOrder.p1).toBeUndefined();
+    // No stamp at all is judged at arrival, which is also too late here.
+    room.gameState = engine.handlePlayerAction(room, "p2", { type: "sit" });
+    expect(room.gameState.sitOrder.p2).toBeUndefined();
   });
 });

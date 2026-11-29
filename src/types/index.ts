@@ -121,6 +121,8 @@ export interface Room<S = Record<string, unknown>> {
   reactions?: Record<string, ReactionItem>;
   /** Server timestamp written by the authoritative tick, used to detect a stalled host. */
   lastTickAt?: number;
+  /** Server timestamp of the last clock tick relayed by a player phone while the host was silent. */
+  lastRelayAt?: number;
   startedAt?: number;
   finishedAt?: number;
   /** Frozen when a match starts. Late joiners spectate until the next match. */

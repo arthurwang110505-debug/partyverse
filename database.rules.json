@@ -21,6 +21,7 @@
         "startedAt": { ".validate": "!newData.exists() || newData.isNumber()" },
         "finishedAt": { ".validate": "!newData.exists() || newData.isNumber()" },
         "lastTickAt": { ".validate": "!newData.exists() || newData.isNumber()" },
+        "lastRelayAt": { ".validate": "!newData.exists() || newData.isNumber()" },
         "expiresAt": { ".validate": "!newData.exists() || newData.isNumber()" },
         "settings": {
           ".write": "auth != null && data.parent().child('hostPlayerId').val() === auth.uid",

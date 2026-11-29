@@ -38,7 +38,21 @@ export interface SitAction {
 export type ChairsAction = SitAction;
 
 const BRIEFING_SECONDS = 3;
+/** The sit window players see. */
 export const SIT_SECONDS = 3;
+/**
+ * A hidden extra second before the window resolves, so a tap made inside the
+ * visible window but delivered late (slow network) still counts. Taps stamped
+ * after the visible window are rejected.
+ */
+export const SIT_GRACE_SECONDS = 1;
+/** What the engine actually runs for the sit phase. */
+export const SIT_PHASE_SECONDS = SIT_SECONDS + SIT_GRACE_SECONDS;
+
+/** Seconds left on the visible sit countdown (0 during the hidden grace second). */
+export function visibleSitSeconds(timeLeft: number): number {
+  return Math.max(0, timeLeft - SIT_GRACE_SECONDS);
+}
 const REVEAL_SECONDS = 3;
 const SURVIVE_POINTS = 10;
 const FINAL_POINTS = 50;
@@ -90,6 +104,9 @@ export const MusicalChairsEngine: GameEngine<ChairsGameState> = {
     if (!state.survivors.includes(playerId)) return state;
     if (state.sitOrder[playerId] !== undefined) return state; // only the first tap counts
     const at = tapTime(act, serverNow(), state.sitStartedAt ?? -Infinity);
+    // Tapped after the visible window closed: the grace second is for late
+    // deliveries, not late taps.
+    if (state.sitStartedAt !== undefined && at > state.sitStartedAt + SIT_SECONDS * 1000) return state;
     // Legacy rooms without tap times keep their arrival order.
     const sitAt: Record<string, number> = { ...(state.sitAt ?? {}) };
     const legacyAt = state.sitStartedAt ?? 0;
@@ -110,7 +127,7 @@ export const MusicalChairsEngine: GameEngine<ChairsGameState> = {
 
     if (state.phase === "music") {
       if (state.timeLeft > 1) return { ...state, timeLeft: state.timeLeft - 1 };
-      return { ...state, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: serverNow() };
+      return { ...state, phase: "sit", timeLeft: SIT_PHASE_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: serverNow() };
     }
 
     if (state.phase === "sit") {
