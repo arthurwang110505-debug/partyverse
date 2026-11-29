@@ -353,7 +353,7 @@ export default function Home() {
           </div>
 
           <p className="mt-8 text-center font-mono text-xs text-white/40">
-            抽到的遊戲會自動套用建議節奏，房主在大廳仍可自由調整；決戰至少 4 人，總分以各局原始分數直接相加。
+            抽到的遊戲會自動套用建議節奏，房主在大廳仍可自由調整；決戰至少 4 人，每款最高分換算 100 分後相加，8 款一樣重要。
           </p>
         </div>
       </section>

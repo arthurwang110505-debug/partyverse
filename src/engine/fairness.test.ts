@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Room } from "@/types";
-import { startPlayingRoom, testRoom } from "@/test/fixtures";
+import type { Room, RoomSessionPlan } from "@/types";
+import { addBattlePoints, battlePointsFor } from "@/lib/battleScoring";
+import { BATTLE_GAME_COUNT } from "@/constants/playModes";
+import { normalizeSettings } from "@/constants/gameSettings";
+import { parseRoom } from "@/lib/roomData";
+import { databaseRoundTrip, startPlayingRoom, testRoom } from "@/test/fixtures";
 import {
   advanceRoomGame,
+  advanceRoomSession,
   applyRoomAction,
+  startRoomSession,
   claimRoomHost,
   clockRelayRank,
   relayRoomClock,
@@ -11,7 +17,7 @@ import {
 } from "@/lib/gameSession";
 import { CLOCK_RELAY_AFTER_MS, CLOCK_RELAY_STEP_MS, HOST_STALE_MS } from "@/constants/room";
 import { isHiddenTimerPhase } from "@/components/game/HostShell";
-import { getGameEngine } from "./index";
+import { getGameEngine, playableGameIds } from "./index";
 import { MAX_TAP_LAG_MS, tapTime } from "./clock";
 import { FIRST_CORRECT_BONUS, type BrainGameState } from "./brainTeaser";
 import type { FollowGameState } from "./followMe";
@@ -548,5 +554,85 @@ describe("musicalchairs grace second: late delivery counts, late taps do not", (
     // No stamp at all is judged at arrival, which is also too late here.
     room.gameState = engine.handlePlayerAction(room, "p2", { type: "sit" });
     expect(room.gameState.sitOrder.p2).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 4: in battle mode every game is worth the same.
+// ---------------------------------------------------------------------------
+
+describe("battle scoring: each game's top score = 100 battle points", () => {
+  it("scales to the top score, rounds, floors negatives, and keeps zero-scorers", () => {
+    expect(battlePointsFor({ a: 40, b: 20, c: 0 }, ["a", "b", "c", "d"])).toEqual({ a: 100, b: 50, c: 0, d: 0 });
+    expect(battlePointsFor({ a: 3, b: 1 }, ["a", "b"])).toEqual({ a: 100, b: 33 });
+    expect(battlePointsFor({ a: -5, b: 10 }, ["a", "b"])).toEqual({ a: 0, b: 100 });
+    // Nobody scored: nobody gets points (no division by zero).
+    expect(battlePointsFor({ a: 0, b: 0 }, ["a", "b"])).toEqual({ a: 0, b: 0 });
+    expect(battlePointsFor(undefined, ["a"])).toEqual({ a: 0 });
+    // Ties at the top both get the full 100.
+    expect(battlePointsFor({ a: 7, b: 7, c: 1 }, ["a", "b", "c"])).toEqual({ a: 100, b: 100, c: 14 });
+    expect(addBattlePoints({ a: 150 }, { a: 100, b: 20 })).toEqual({ a: 250, b: 20 });
+  });
+
+  /** Play a two-game battle where p1 dominates a low-scoring game and p2 edges a high-scoring one. */
+  function twoGameBattle(scaled: boolean) {
+    const ids = playableGameIds().slice(0, BATTLE_GAME_COUNT);
+    const plan: RoomSessionPlan = {
+      mode: "battle",
+      budgetMinutes: null,
+      entries: ids.map((gameId) => ({ gameId, minutes: 3, settings: normalizeSettings(gameId) })),
+      played: [],
+      startedAt: 1,
+    };
+    let room = startRoomSession(testRoom(ids[0]), plan, 10);
+    if (!scaled) room = { ...room, sessionPlan: { ...room.sessionPlan!, scoring: undefined } };
+    const finish = (scores: Record<string, number>, at: number) => {
+      room = advanceRoomSession(
+        { ...room, status: "RESULTS", participantIds: ["p1", "p2", "p3"], gameState: { currentScores: scores } },
+        at,
+      )!;
+    };
+    // Whack-a-Mole style: p1 crushes it on a small scale.
+    finish({ p1: 30, p2: 10, p3: 5 }, 20);
+    // Brain Teaser style: p2 barely wins on a big scale.
+    finish({ p1: 180, p2: 200, p3: 60 }, 30);
+    return room.sessionPlan!;
+  }
+
+  it("a big-number game no longer outweighs a dominant win elsewhere", () => {
+    const scaled = twoGameBattle(true);
+    expect(scaled.scoring).toBe("scaled");
+    // p1: 100 + 90 = 190; p2: 33 + 100 = 133; p3: 17 + 30 = 47.
+    expect(scaled.totalScores).toEqual({ p1: 190, p2: 133, p3: 47 });
+    const [g1, g2] = scaled.played;
+    expect(scaled.gamePoints).toEqual({
+      [g1]: { p1: 100, p2: 33, p3: 17 },
+      [g2]: { p1: 90, p2: 100, p3: 30 },
+    });
+    // Under the old raw sum, p1's blowout was erased: a dead heat at 210–210.
+    const legacy = twoGameBattle(false);
+    expect(legacy.totalScores).toEqual({ p1: 210, p2: 210, p3: 65 });
+    expect(legacy.gamePoints).toBeUndefined();
+  });
+
+  it("only battle sessions are marked as scaled", () => {
+    const gameId = playableGameIds()[0];
+    const plan: RoomSessionPlan = {
+      mode: "standard",
+      budgetMinutes: 5,
+      entries: [{ gameId, minutes: 3, settings: normalizeSettings(gameId) }],
+      played: [],
+      startedAt: 1,
+    };
+    expect(startRoomSession(testRoom(gameId), plan, 10).sessionPlan?.scoring).toBeUndefined();
+  });
+
+  it("scaling and the per-game breakdown survive the database round trip", () => {
+    const plan = twoGameBattle(true);
+    const room = { ...testRoom(plan.entries[0].gameId), sessionPlan: plan };
+    const parsed = parseRoom(databaseRoundTrip(room) as unknown as Record<string, unknown>, room.id)!;
+    expect(parsed.sessionPlan?.scoring).toBe("scaled");
+    expect(parsed.sessionPlan?.gamePoints).toEqual(plan.gamePoints);
+    expect(parsed.sessionPlan?.totalScores).toEqual(plan.totalScores);
   });
 });

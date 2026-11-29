@@ -9,6 +9,7 @@ import { topScorers } from "@/engine/scoring";
 import { normalizeGameState } from "@/engine/state";
 import { hydrateGameState, splitSecrets } from "@/lib/privateState";
 import { hostIsPlaying, isPhoneHostRoom } from "@/lib/hostMode";
+import { addBattlePoints, battlePointsFor } from "@/lib/battleScoring";
 
 type State = Record<string, unknown>;
 export interface ActionPhase {
@@ -245,25 +246,37 @@ export function startRoomSession(room: Room, plan: RoomSessionPlan, now = Date.n
   }
   if (plan.entries.some((item) => !getGameEngine(item.gameId))) throw new Error("清單中有找不到的遊戲，請重新抽選");
   const lobby = returnRoomToLobby(room, entry.gameId);
-  const { totalScores: _oldScores, completedAt: _oldCompletion, ...freshPlan } = plan;
+  const { totalScores: _oldScores, completedAt: _oldCompletion, gamePoints: _oldPoints, scoring: _oldScoring, ...freshPlan } = plan;
   return {
     ...lobby,
     settings: normalizeSettings(entry.gameId, entry.settings),
     sessionPlan: {
       ...freshPlan,
+      // New battles weigh every game equally; see lib/battleScoring.
+      ...(plan.mode === "battle" ? { scoring: "scaled" as const } : {}),
       played: [],
       startedAt: plan.startedAt || now,
     },
   };
 }
 
-function accumulatedScores(plan: RoomSessionPlan, room: Room): Record<string, number> {
-  const totals = { ...(plan.totalScores ?? {}) };
+function finishedGameScores(room: Room): Record<string, unknown> {
   const gameScores = (room.gameState as { currentScores?: unknown } | null)?.currentScores;
-  const scores =
-    gameScores && typeof gameScores === "object" && !Array.isArray(gameScores)
-      ? (gameScores as Record<string, unknown>)
-      : {};
+  return gameScores && typeof gameScores === "object" && !Array.isArray(gameScores)
+    ? (gameScores as Record<string, unknown>)
+    : {};
+}
+
+/** Battle points for the game that just finished (scaled plans only). */
+export function battlePointsForRoom(room: Room): Record<string, number> {
+  return battlePointsFor(finishedGameScores(room), participantIds(room));
+}
+
+function accumulatedScores(plan: RoomSessionPlan, room: Room): Record<string, number> {
+  if (plan.scoring === "scaled") return addBattlePoints(plan.totalScores, battlePointsForRoom(room));
+  // Legacy plans (started before scaling shipped) keep summing raw scores.
+  const totals = { ...(plan.totalScores ?? {}) };
+  const scores = finishedGameScores(room);
 
   // Keep a zero score for every participant who took part, even if they never
   // earned points in this particular game. Scores from past games remain when
@@ -293,11 +306,16 @@ export function advanceRoomSession(room: Room, now = Date.now()): Room | null {
   const [current, ...rest] = plan.entries;
   const played = plan.played.includes(current.gameId) ? plan.played : [...plan.played, current.gameId];
   const totalScores = plan.mode === "battle" ? accumulatedScores(plan, room) : plan.totalScores;
+  const gamePoints =
+    plan.mode === "battle" && plan.scoring === "scaled"
+      ? { ...(plan.gamePoints ?? {}), [current.gameId]: battlePointsForRoom(room) }
+      : plan.gamePoints;
   const nextPlan = {
     ...plan,
     entries: rest,
     played,
     ...(totalScores ? { totalScores } : {}),
+    ...(gamePoints ? { gamePoints } : {}),
   };
 
   if (!rest.length) {

@@ -234,7 +234,10 @@ describe("room session transitions", () => {
         expect(firstAdvance?.status).toBe("RESULTS");
         expect(firstAdvance?.sessionPlan?.entries).toEqual([]);
         expect(firstAdvance?.sessionPlan?.completedAt).toBe(900 + index);
-        expect(firstAdvance?.sessionPlan?.totalScores).toEqual({ p1: 108, p2: 40 });
+        // Each game's top score is worth 100 battle points; p1 tops every game.
+        const p2 = battlePlan.entries.reduce((sum, _e, i) => sum + Math.round((100 * 5) / (10 + i)), 0);
+        expect(firstAdvance?.sessionPlan?.totalScores).toEqual({ p1: 800, p2 });
+        expect(Object.keys(firstAdvance?.sessionPlan?.gamePoints ?? {})).toHaveLength(BATTLE_GAME_COUNT);
       }
       room = firstAdvance ?? room;
     });
@@ -248,7 +251,9 @@ describe("room session transitions", () => {
     )!;
     const parsed = parseRoom(databaseRoundTrip(room) as unknown as Record<string, unknown>, room.id)!;
     expect(parsed.sessionPlan?.budgetMinutes).toBeNull();
-    expect(parsed.sessionPlan?.totalScores).toEqual({ p1: 12, p2: 4 });
+    expect(parsed.sessionPlan?.totalScores).toEqual({ p1: 100, p2: 33 });
+    expect(parsed.sessionPlan?.scoring).toBe("scaled");
+    expect(parsed.sessionPlan?.gamePoints).toEqual({ [battlePlan.entries[0].gameId]: { p1: 100, p2: 33 } });
     expect(parsed.sessionPlan?.played).toEqual([battlePlan.entries[0].gameId]);
   });
 

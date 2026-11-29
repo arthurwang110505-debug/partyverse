@@ -71,7 +71,7 @@ export const PLAY_MODES: readonly PlayMode[] = [
     budgetMinutes: null,
     gameCount: BATTLE_GAME_COUNT,
     tagline: "8 款不同遊戲一路比到底",
-    hint: "各局原始分數直接累加，8 款玩完才公布總排名。",
+    hint: "每款最高分換算 100 分後累加，8 款玩完才公布總排名。",
     color: "#facc15",
     gradient: "linear-gradient(135deg, #facc15, #f97316, #ef4444)",
   },

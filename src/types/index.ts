@@ -64,8 +64,15 @@ export interface RoomSessionPlan {
   entries: RoomSessionEntry[];
   /** Games finished (or skipped) earlier in this session, in play order. */
   played: string[];
-  /** Cumulative raw game scores for the 8-game battle mode. */
+  /**
+   * Cumulative battle-mode totals. With `scoring: "scaled"` these are battle
+   * points (each game's top score = 100); legacy plans summed raw scores.
+   */
   totalScores?: Record<string, number>;
+  /** "scaled": every battle game is worth the same (see lib/battleScoring). Absent = legacy raw sums. */
+  scoring?: "scaled";
+  /** Battle points earned per finished game: gameId -> playerId -> points. */
+  gamePoints?: Record<string, Record<string, number>>;
   startedAt: number;
   /** Set once the last entry has been played: the session is over. */
   completedAt?: number;

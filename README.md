@@ -41,7 +41,7 @@ See [docs/firebase-rules.md](docs/firebase-rules.md) for what they allow, how to
 
 ## 隨機派對模式
 
-不想挑遊戲時，可選 3 / 5 / 10 分鐘時間盒，或挑戰 **決戰模式**：隨機抽 8 款不同遊戲，各局原始分數直接相加，等八款全部玩完才公布總排名。決戰模式至少需要 4 位玩家。建議設定會自動套用，大廳仍可自由調整；全場不用重新掃碼。
+不想挑遊戲時，可選 3 / 5 / 10 分鐘時間盒，或挑戰 **決戰模式**：隨機抽 8 款不同遊戲，每款最高分換算 100 分、其他人依比例換算後相加（8 款一樣重要），等八款全部玩完才公布總排名。決戰模式至少需要 4 位玩家。建議設定會自動套用，大廳仍可自由調整；全場不用重新掃碼。
 
 - 入口：首頁、`/random`、`/create` 模式卡、大廳與結算畫面
 - 抽選邏輯：`src/lib/playlist.ts`；玩過什麼：`src/lib/playHistory.ts`
@@ -51,7 +51,9 @@ See [docs/firebase-rules.md](docs/firebase-rules.md) for what they allow, how to
 
 See [the first-pass implementation and verification notes](docs/gameplay-implementation.md).
 
-Latest: [隨機派對模式](docs/play-modes.md) — 3/5/10-minute time boxes plus an 8-game battle mode that directly sums each game's raw scores and reveals the final ranking only after all eight games.
+Latest: [Gameplay fairness](docs/gameplay-fairness.md) — mashing no longer wins Whack-a-Mole, Musical Chairs stops by surprise, speed is judged by tap time (not network luck), player phones keep the clock when the host goes quiet, and battle mode weighs all 8 games equally.
+
+Previous: [隨機派對模式](docs/play-modes.md) — 3/5/10-minute time boxes plus an 8-game battle mode that reveals the final ranking only after all eight games.
 
 Previous: [2026-09-24 room re-entry fix](docs/room-reentry-fix.md) — creating a second room on the same device no longer dropped the host from the big-screen view into `/join/<code>` (the create and room segments mount different providers, and the room gate treated "still opening this room" as "not a member").
 
