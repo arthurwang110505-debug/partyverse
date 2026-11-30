@@ -26,6 +26,7 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
   wordchain: { arrays: ["chain", "objectors"], maps: ["votes"] },
   brainteaser: { arrays: ["options", "riddleOrder", "usedPromptIds"], maps: ["answers", "roundPoints", "correctAt"] },
   followme: { arrays: [], maps: ["answers", "roundPoints", "streaks"] },
+  geoguessr: { arrays: ["locationOrder", "usedPromptIds"], maps: ["guesses", "distances", "roundPoints"] },
 };
 export function arrayValue(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.filter((item) => item != null);
@@ -69,6 +70,13 @@ export function normalizeGameState(gameId: string, value: unknown): Record<strin
   }
   if (gameId === "whackmoles") {
     state.spawns = (state.spawns as unknown[]).filter((s) => s && typeof s === "object");
+  }
+  if (gameId === "geoguessr") {
+    state.bestGuess ??= null;
+    if (state.location && typeof state.location === "object") {
+      const loc = state.location as { hints?: unknown };
+      state.location = { ...(state.location as object), hints: arrayValue(loc.hints) };
+    }
   }
   if (gameId === "christmasgift") {
     state.boxes = (state.boxes as unknown[]).filter((b) => b && typeof b === "object");

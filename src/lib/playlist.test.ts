@@ -105,11 +105,12 @@ describe("playlist drawing", () => {
   });
 
   it("does not fill battle mode with games that the group cannot play", () => {
-    const battle = buildPlaylist({ mode: "battle", playerCount: 3, random: () => 0 });
-    expect(battle.entries).toHaveLength(7);
+    // Only brain teasers and GeoGuess seat two players.
+    const battle = buildPlaylist({ mode: "battle", playerCount: 2, random: () => 0 });
+    expect(battle.entries).toHaveLength(2);
     expect(battle.targetGames).toBe(8);
     for (const entry of battle.entries) {
-      expect(GAMES.find((game) => game.id === entry.gameId)!.minPlayers).toBeLessThanOrEqual(3);
+      expect(GAMES.find((game) => game.id === entry.gameId)!.minPlayers).toBeLessThanOrEqual(2);
     }
   });
 
@@ -203,8 +204,8 @@ describe("room session transitions", () => {
   });
 
   it("requires eight unique entries to start a battle session", () => {
-    const shortPlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 3 }), 600);
-    expect(shortPlan.entries).toHaveLength(7);
+    const shortPlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 2 }), 600);
+    expect(shortPlan.entries).toHaveLength(2);
     expect(() => startRoomSession(testRoom("brainteaser"), shortPlan, 700)).toThrow(/8 款不同/);
 
     const valid = startRoomSession(testRoom(battlePlan.entries[0].gameId), battlePlan, 700);

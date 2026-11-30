@@ -156,6 +156,16 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
     defaultRounds: 24,
     maxRounds: 40,
   },
+  geoguessr: {
+    timerLabel: "每題作答秒數",
+    timerHint: "全員送出後會提早揭曉。街景越難，秒數可以開越長。",
+    timerMin: 20,
+    timerMax: 120,
+    defaultTimer: 45,
+    roundsLabel: "地點數",
+    defaultRounds: 5,
+    maxRounds: 10,
+  },
 };
 export function gameSettingsProfile(gameId: string): GameSettingsProfile {
   return { ...BASE, ...PROFILES[gameId] };
