@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
+import { serverNow } from "@/engine/clock";
 import { useSubmitAction } from "@/hooks/useSubmitAction";
 import { engineRoom } from "@/engine/participants";
 import type { ChairsGameState } from "@/engine/musicalChairs";
-import { SIT_SECONDS } from "@/engine/musicalChairs";
+import { SIT_SECONDS, visibleSitSeconds } from "@/engine/musicalChairs";
 import { PlayShell } from "@/components/game/PlayShell";
 import { RoundTimer } from "@/components/game/RoundTimer";
 import { vibrate } from "@/lib/sound";
@@ -28,17 +29,36 @@ export default function PlayMusicalChairs() {
     setHasSitting(false);
   }
 
+  // Local shared-clock check, so the button closes on time even if the
+  // countdown tick from the host arrives late.
+  const sitting = state?.phase === "sit";
+  const [clock, setClock] = useState(() => serverNow());
+  useEffect(() => {
+    if (!sitting) return;
+    const t = setInterval(() => setClock(serverNow()), 200);
+    return () => clearInterval(t);
+  }, [sitting]);
+
   if (!state || !player) return null;
   const chairs = Math.max(0, state.survivors.length - 1);
+  const windowEndsAt = state.sitStartedAt !== undefined ? state.sitStartedAt + SIT_SECONDS * 1000 : Infinity;
+  const seated = hasSitting || state.sitOrder?.[player.id] !== undefined;
+  const sitClosed = sitting && !seated && (visibleSitSeconds(state.timeLeft) === 0 || clock > windowEndsAt);
   const iAmOut = state.eliminatedPlayerIds.includes(player.id);
   const iAmLastStand = state.lastStandId === player.id;
 
   const sit = async () => {
-    if (hasSitting || pending) return;
+    if (seated || pending) return;
+    // Seats are ranked by this tap time, not by which write reaches the room first.
+    const at = serverNow();
+    if (at > windowEndsAt) {
+      setClock(at);
+      return;
+    }
     vibrate(40);
     setPending(true);
     const ok = await submit(
-      { type: "sit" },
+      { type: "sit", at },
       { failMessage: "坐下失敗，請再試一次", throttleMs: 1500 },
     );
     if (ok) setHasSitting(true);
@@ -80,18 +100,20 @@ export default function PlayMusicalChairs() {
             <button
               type="button"
               onClick={() => void sit()}
-              disabled={hasSitting || pending}
+              disabled={seated || pending || sitClosed}
               className={cn(
                 "mt-8 flex h-44 w-44 items-center justify-center rounded-full border-4 text-3xl font-black transition-all active:scale-90",
-                hasSitting
+                seated
                   ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
-                  : "border-amber-300 bg-amber-400/90 text-black shadow-[0_0_40px_rgba(251,191,36,0.5)] animate-pulse",
+                  : sitClosed
+                    ? "border-white/20 bg-white/5 text-white/50"
+                    : "border-amber-300 bg-amber-400/90 text-black shadow-[0_0_40px_rgba(251,191,36,0.5)] animate-pulse",
               )}
             >
-              {hasSitting ? "✓ 已坐下" : "坐下！"}
+              {seated ? "✓ 已坐下" : sitClosed ? "時間到" : "坐下！"}
             </button>
             <div className="mt-6">
-              <RoundTimer timeLeft={state.timeLeft} total={SIT_SECONDS} endLabel="沒有椅子！" compact haptic />
+              <RoundTimer timeLeft={visibleSitSeconds(state.timeLeft)} total={SIT_SECONDS} endLabel="沒有椅子！" compact haptic />
             </div>
           </>
         )}

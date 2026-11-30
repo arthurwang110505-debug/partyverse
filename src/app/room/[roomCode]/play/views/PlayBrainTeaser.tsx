@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
+import { serverNow } from "@/engine/clock";
 import { useToast } from "@/providers/ToastProvider";
 import type { BrainGameState } from "@/engine/brainTeaser";
 import { PlayShell } from "@/components/game/PlayShell";
@@ -22,10 +23,12 @@ export default function PlayBrainTeaser() {
 
   const choose = async (choice: string) => {
     if (mine !== undefined || pending) return;
+    // Stamp the tap on the shared clock before any await: speed is judged from here.
+    const at = serverNow();
     setPending(choice);
     vibrate(20);
     try {
-      await submitAction({ type: "answer", choice });
+      await submitAction({ type: "answer", choice, at });
       sfx.playPop();
     } catch {
       toast("送出失敗，請再試一次");

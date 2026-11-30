@@ -127,7 +127,7 @@ export default function RandomPartyClient({ initialMode, initialPlayerCount }: P
           <h1 className="mb-2 text-3xl font-bold md:text-4xl">挑一種玩法，剩下交給派對</h1>
           <p className="text-sm leading-relaxed text-white/45">
             選時間盒，或挑戰 8 款隨機遊戲的決戰模式。系統會依人數抽出不同遊戲並套用建議設定；
-            每款玩完接著下一款，決戰模式則以各局原始分數直接相加，等 8 款全部結束才公布總排名。
+            每款玩完接著下一款，決戰模式每款最高分換算 100 分、其他人依比例換算後相加，等 8 款全部結束才公布總排名。
           </p>
         </header>
 

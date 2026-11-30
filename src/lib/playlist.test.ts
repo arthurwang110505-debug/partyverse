@@ -105,11 +105,12 @@ describe("playlist drawing", () => {
   });
 
   it("does not fill battle mode with games that the group cannot play", () => {
-    const battle = buildPlaylist({ mode: "battle", playerCount: 3, random: () => 0 });
-    expect(battle.entries).toHaveLength(7);
+    // Only brain teasers and GeoGuess seat two players.
+    const battle = buildPlaylist({ mode: "battle", playerCount: 2, random: () => 0 });
+    expect(battle.entries).toHaveLength(2);
     expect(battle.targetGames).toBe(8);
     for (const entry of battle.entries) {
-      expect(GAMES.find((game) => game.id === entry.gameId)!.minPlayers).toBeLessThanOrEqual(3);
+      expect(GAMES.find((game) => game.id === entry.gameId)!.minPlayers).toBeLessThanOrEqual(2);
     }
   });
 
@@ -203,8 +204,8 @@ describe("room session transitions", () => {
   });
 
   it("requires eight unique entries to start a battle session", () => {
-    const shortPlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 3 }), 600);
-    expect(shortPlan.entries).toHaveLength(7);
+    const shortPlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 2 }), 600);
+    expect(shortPlan.entries).toHaveLength(2);
     expect(() => startRoomSession(testRoom("brainteaser"), shortPlan, 700)).toThrow(/8 款不同/);
 
     const valid = startRoomSession(testRoom(battlePlan.entries[0].gameId), battlePlan, 700);
@@ -234,7 +235,10 @@ describe("room session transitions", () => {
         expect(firstAdvance?.status).toBe("RESULTS");
         expect(firstAdvance?.sessionPlan?.entries).toEqual([]);
         expect(firstAdvance?.sessionPlan?.completedAt).toBe(900 + index);
-        expect(firstAdvance?.sessionPlan?.totalScores).toEqual({ p1: 108, p2: 40 });
+        // Each game's top score is worth 100 battle points; p1 tops every game.
+        const p2 = battlePlan.entries.reduce((sum, _e, i) => sum + Math.round((100 * 5) / (10 + i)), 0);
+        expect(firstAdvance?.sessionPlan?.totalScores).toEqual({ p1: 800, p2 });
+        expect(Object.keys(firstAdvance?.sessionPlan?.gamePoints ?? {})).toHaveLength(BATTLE_GAME_COUNT);
       }
       room = firstAdvance ?? room;
     });
@@ -248,7 +252,9 @@ describe("room session transitions", () => {
     )!;
     const parsed = parseRoom(databaseRoundTrip(room) as unknown as Record<string, unknown>, room.id)!;
     expect(parsed.sessionPlan?.budgetMinutes).toBeNull();
-    expect(parsed.sessionPlan?.totalScores).toEqual({ p1: 12, p2: 4 });
+    expect(parsed.sessionPlan?.totalScores).toEqual({ p1: 100, p2: 33 });
+    expect(parsed.sessionPlan?.scoring).toBe("scaled");
+    expect(parsed.sessionPlan?.gamePoints).toEqual({ [battlePlan.entries[0].gameId]: { p1: 100, p2: 33 } });
     expect(parsed.sessionPlan?.played).toEqual([battlePlan.entries[0].gameId]);
   });
 

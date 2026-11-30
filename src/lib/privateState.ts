@@ -20,6 +20,8 @@ export const SECRET_FIELDS_BY_GAME: Record<string, string[]> = {
   werewolf: ["roles", "wolfVotes", "nightVictimId", "witchSaveUsed", "witchPoisonTargetId", "seerChecks"],
   drawandguess: ["prompt"],
   mysteryroom: ["correctCode", "playerClues"],
+  // The shuffled deck would reveal every upcoming answer.
+  geoguessr: ["locationOrder"],
 };
 
 export type HostSecrets = Record<string, unknown>;
@@ -39,7 +41,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Quiz/mystery-box games hide nested answer fields rather than whole top-level keys. */
-const QUIZ_SECRET_GAMES = new Set(["brainteaser", "song3seconds", "aibullshit", "christmasgift"]);
+const QUIZ_SECRET_GAMES = new Set(["brainteaser", "song3seconds", "aibullshit", "christmasgift", "geoguessr"]);
 
 function answerRevealed(phase: unknown): boolean {
   return phase === "reveal" || phase === "result";
@@ -176,6 +178,12 @@ export function splitSecrets(gameId: string, fullState: Record<string, unknown>)
           return { id: o.id, text: o.text, authorPlayerId: o.authorPlayerId };
         });
       }
+    }
+
+    if (gameId === "geoguessr" && "location" in publicState) {
+      // Coordinates, name and hints are the answer: the TV renders them, phones never get them.
+      hostSecrets.location = publicState.location;
+      delete publicState.location;
     }
 
     if (gameId === "christmasgift") {

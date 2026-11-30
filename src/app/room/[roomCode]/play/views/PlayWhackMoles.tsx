@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useSubmitAction } from "@/hooks/useSubmitAction";
 import type { MolesGameState } from "@/engine/whackMoles";
-import { COMBO_SIZE, isMoleUp } from "@/engine/whackMoles";
+import {
+  COMBO_SIZE,
+  HIT_GRACE_AFTER_MS,
+  HIT_GRACE_BEFORE_MS,
+  MISS_PENALTY,
+  MISS_STUN_MS,
+  isMoleUp,
+} from "@/engine/whackMoles";
 import { serverNow } from "@/engine/clock";
 import { PlayShell } from "@/components/game/PlayShell";
 import { RoundTimer } from "@/components/game/RoundTimer";
@@ -18,6 +25,8 @@ export default function PlayWhackMoles() {
   const hunting = state?.phase === "hunting";
   const [now, setNow] = useState(() => serverNow());
   const [flash, setFlash] = useState<{ cell: number; hit: boolean; at: number } | null>(null);
+  // Local mirror of the engine stun so a dizzy phone does not flood the room with taps.
+  const localStunUntil = useRef(0);
   useEffect(() => {
     if (!hunting) return;
     const t = setInterval(() => setNow(serverNow()), 80);
@@ -29,16 +38,29 @@ export default function PlayWhackMoles() {
   const upIndex = (cell: number) => spawns.findIndex((s) => s.cell === cell && isMoleUp(s, now));
   const myHits = state.hits[player.id] ?? 0;
   const myStreak = state.streaks[player.id] ?? 0;
+  const stunUntil = Math.max(localStunUntil.current, state.stunnedUntil?.[player.id] ?? 0);
+  const stunned = hunting && now < stunUntil;
 
   const whack = async (cell: number) => {
     if (!hunting) return;
     const t = serverNow();
-    const spawn = spawns.findIndex((s) => s.cell === cell && !s.hitBy && t >= s.startAt - 250 && t < s.endAt + 450);
+    if (t < Math.max(localStunUntil.current, state.stunnedUntil?.[player.id] ?? 0)) return;
+    const spawn = spawns.findIndex(
+      (s) => s.cell === cell && !s.hitBy && t >= s.startAt - HIT_GRACE_BEFORE_MS && t < s.endAt + HIT_GRACE_AFTER_MS,
+    );
+    // A mole someone else just took is "too slow", not a miss (the engine agrees).
+    const taken = spawns.some(
+      (s) => s.cell === cell && s.hitBy && s.hitBy !== player.id && t >= s.startAt - HIT_GRACE_BEFORE_MS && t < s.endAt + HIT_GRACE_AFTER_MS,
+    );
+    if (spawn < 0 && !taken) {
+      localStunUntil.current = t + MISS_STUN_MS;
+      setNow(t);
+    }
     setFlash({ cell, hit: spawn >= 0, at: t });
-    vibrate(spawn >= 0 ? 30 : 10);
+    vibrate(spawn >= 0 ? 30 : taken ? 10 : [20, 40, 20]);
     // High-frequency taps: toast at most once every 4s if the connection dies.
     await submit(
-      { type: "whack", cell, ...(spawn >= 0 ? { spawn } : {}) },
+      { type: "whack", cell, at: t, ...(spawn >= 0 ? { spawn } : {}) },
       { failMessage: "敲擊沒送出，檢查連線", throttleMs: 4000 },
     );
   };
@@ -65,7 +87,16 @@ export default function PlayWhackMoles() {
                 連擊 {myStreak}
               </span>
             </div>
-            <div className="grid w-full max-w-xs grid-cols-3 gap-2.5">
+            <p
+              className={`mb-2 h-5 text-xs font-bold ${stunned ? "text-red-300" : "text-white/40"}`}
+              role={stunned ? "status" : undefined}
+            >
+              {stunned ? `😵 敲空了！-${MISS_PENALTY} 分，暈眩中…` : `敲空會 -${MISS_PENALTY} 分並暈眩一下，瞄準再敲！`}
+            </p>
+            <div
+              className={`grid w-full max-w-xs grid-cols-3 gap-2.5 transition-opacity ${stunned ? "opacity-40 grayscale" : ""}`}
+              aria-disabled={stunned || undefined}
+            >
               {Array.from({ length: 9 }, (_, cell) => {
                 const up = upIndex(cell) >= 0;
                 const fb = flash && flash.cell === cell && now - flash.at < 350 ? flash : null;

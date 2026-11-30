@@ -23,6 +23,7 @@ import PlaySimonSays from "./views/PlaySimonSays";
 import PlayWordChain from "./views/PlayWordChain";
 import PlayBrainTeaser from "./views/PlayBrainTeaser";
 import PlayFollowMe from "./views/PlayFollowMe";
+import PlayGeoGuessr from "./views/PlayGeoGuessr";
 
 const VIEWS: Record<string, ComponentType> = {
   bombcountdown: PlayBombCountdown,
@@ -42,6 +43,7 @@ const VIEWS: Record<string, ComponentType> = {
   wordchain: PlayWordChain,
   brainteaser: PlayBrainTeaser,
   followme: PlayFollowMe,
+  geoguessr: PlayGeoGuessr,
 };
 
 /** Dispatch first: never interpret another game's state as bomb state. */

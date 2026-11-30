@@ -556,7 +556,7 @@ describe("full match playthroughs (all games reach results)", () => {
     expect(s.winnerId).toBe("p1");
   });
 
-  it("registers exactly the seventeen games", () => {
+  it("registers exactly the eighteen games", () => {
     expect(playableGameIds().sort()).toEqual(
       [
         "aibullshit",
@@ -576,6 +576,7 @@ describe("full match playthroughs (all games reach results)", () => {
         "wordchain",
         "brainteaser",
         "followme",
+        "geoguessr",
       ].sort(),
     );
   });

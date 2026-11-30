@@ -22,6 +22,7 @@ import HostSimonSays from "./views/HostSimonSays";
 import HostWordChain from "./views/HostWordChain";
 import HostBrainTeaser from "./views/HostBrainTeaser";
 import HostFollowMe from "./views/HostFollowMe";
+import HostGeoGuessr from "./views/HostGeoGuessr";
 
 const VIEWS: Record<string, ComponentType> = {
   bombcountdown: HostBombCountdown,
@@ -41,6 +42,7 @@ const VIEWS: Record<string, ComponentType> = {
   wordchain: HostWordChain,
   brainteaser: HostBrainTeaser,
   followme: HostFollowMe,
+  geoguessr: HostGeoGuessr,
 };
 
 /** Dispatch first: never interpret another game's state as bomb state. */

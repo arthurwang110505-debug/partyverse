@@ -1,6 +1,6 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { topScorers } from "./scoring";
-import { serverNow } from "./clock";
+import { serverNow, tapTime } from "./clock";
 
 export const BRAIN_GAME_ID = "brainteaser";
 
@@ -76,6 +76,8 @@ export interface BrainGameState {
   answers: Record<string, string>;
   /** playerId -> points earned this round */
   roundPoints: Record<string, number>;
+  /** playerId -> server-clock tap time of a correct answer (decides the first-correct bonus). */
+  correctAt: Record<string, number>;
   questionStartedAt: number;
   currentScores: Record<string, number>;
   winnerId: string | null;
@@ -85,9 +87,12 @@ export interface BrainGameState {
 export interface BrainAnswerAction {
   type: "answer";
   choice: string;
+  /** Server-clock ms when the player tapped (see `tapTime`). */
+  at?: number;
 }
 
 const REVEAL_SECONDS = 6;
+export const FIRST_CORRECT_BONUS = 5;
 
 function shuffle<T>(items: readonly T[]): T[] {
   const out = [...items];
@@ -117,13 +122,29 @@ function roundState(state: Omit<BrainGameState, "riddle" | "options">, round: nu
     options: shuffle([riddle.answer, ...riddle.wrong]),
     answers: {},
     roundPoints: {},
+    correctAt: {},
     questionStartedAt: serverNow(),
     usedPromptIds: Array.from(new Set([...(state.usedPromptIds ?? []), riddle.id])),
   };
 }
 
+/**
+ * The first-correct bonus is settled at the reveal, by tap time: an earlier
+ * tap that reached the room later (slow phone, retried write) still wins it.
+ */
 function reveal(state: BrainGameState): BrainGameState {
-  return { ...state, phase: "reveal", timeLeft: REVEAL_SECONDS };
+  const correctAt = state.correctAt ?? {};
+  const times = Object.values(correctAt);
+  if (!times.length) return { ...state, phase: "reveal", timeLeft: REVEAL_SECONDS };
+  const earliest = Math.min(...times);
+  const roundPoints = { ...state.roundPoints };
+  const scores = { ...state.currentScores };
+  for (const [id, at] of Object.entries(correctAt)) {
+    if (at !== earliest) continue;
+    roundPoints[id] = (roundPoints[id] ?? 0) + FIRST_CORRECT_BONUS;
+    scores[id] = (scores[id] ?? 0) + FIRST_CORRECT_BONUS;
+  }
+  return { ...state, phase: "reveal", timeLeft: REVEAL_SECONDS, roundPoints, currentScores: scores };
 }
 
 export const BrainTeaserEngine: GameEngine<BrainGameState> = {
@@ -143,6 +164,7 @@ export const BrainTeaserEngine: GameEngine<BrainGameState> = {
       usedPromptIds: [],
       answers: {},
       roundPoints: {},
+      correctAt: {},
       questionStartedAt: 0,
       currentScores: scores,
       winnerId: null,
@@ -165,19 +187,22 @@ export const BrainTeaserEngine: GameEngine<BrainGameState> = {
     const answers = { ...state.answers, [playerId]: act.choice };
     const roundPoints = { ...state.roundPoints };
     const scores = { ...state.currentScores };
+    let correctAt = state.correctAt ?? {};
     if (act.choice === state.riddle.answer) {
-      // +10 for being right, up to +10 more for speed, +5 for the very first correct answer.
+      // +10 for being right, up to +10 more for speed (timed from the tap);
+      // the +5 first-correct bonus is settled at the reveal.
       const total = questionTime(room) * 1000;
-      const elapsed = Math.max(0, serverNow() - state.questionStartedAt);
+      const at = tapTime(act, serverNow(), state.questionStartedAt);
+      const elapsed = Math.max(0, at - state.questionStartedAt);
       const speed = Math.max(0, Math.round(10 * (1 - elapsed / total)));
-      const first = !Object.entries(state.answers).some(([, c]) => c === state.riddle.answer);
-      const pts = 10 + speed + (first ? 5 : 0);
+      const pts = 10 + speed;
       roundPoints[playerId] = pts;
       scores[playerId] = (scores[playerId] ?? 0) + pts;
+      correctAt = { ...correctAt, [playerId]: at };
     } else {
       roundPoints[playerId] = 0;
     }
-    const next = { ...state, answers, roundPoints, currentScores: scores };
+    const next = { ...state, answers, roundPoints, correctAt, currentScores: scores };
     const online = Object.keys(room.players).filter((id) => room.players[id]?.isConnected !== false);
     return online.every((id) => answers[id] !== undefined) ? reveal(next) : next;
   },

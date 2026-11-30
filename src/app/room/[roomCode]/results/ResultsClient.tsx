@@ -22,6 +22,7 @@ import { useCountUp } from "@/hooks/useCountUp";
 import { sfx, vibrate } from "@/lib/sound";
 import { buildMatchRecap, formatMatchReport, formatTournamentReport } from "@/lib/matchRecap";
 import { participantIds } from "@/engine/participants";
+import { BATTLE_POINTS_PER_GAME, addBattlePoints, battlePointsFor } from "@/lib/battleScoring";
 import { cn, formatTime } from "@/lib/utils";
 
 interface Props {
@@ -79,8 +80,18 @@ export default function ResultsClient({ roomCode }: Props) {
   // During game eight, include its just-finished score in the preview. The host
   // then closes the plan once, persisting this same total before the ranking is
   // shown to everyone. Earlier rounds never render this scoreboard.
+  const scaledBattle = battleMode && plan?.scoring === "scaled";
+  // Battle points of the game on screen (only previewed for game eight).
+  const finalGamePoints = useMemo<Record<string, number> | null>(
+    () =>
+      scaledBattle && tournamentFinalGame
+        ? battlePointsFor(state?.currentScores ?? {}, room?.participantIds ?? [])
+        : null,
+    [scaledBattle, tournamentFinalGame, state?.currentScores, room?.participantIds],
+  );
   const tournamentScores = useMemo<Record<string, number> | null>(() => {
     if (!battleMode || !plan) return null;
+    if (finalGamePoints) return addBattlePoints(plan.totalScores, finalGamePoints);
     const totals = { ...(plan.totalScores ?? {}) };
     if (tournamentFinalGame) {
       for (const id of room?.participantIds ?? []) totals[id] ??= 0;
@@ -89,7 +100,7 @@ export default function ResultsClient({ roomCode }: Props) {
       }
     }
     return totals;
-  }, [battleMode, plan, room?.participantIds, state?.currentScores, tournamentFinalGame]);
+  }, [battleMode, plan, room?.participantIds, state?.currentScores, tournamentFinalGame, finalGamePoints]);
 
   const ranked = useMemo<RankedPlayer[]>(() => {
     if (!room) return [];
@@ -197,6 +208,14 @@ export default function ResultsClient({ roomCode }: Props) {
     tournamentFinalGame && plan?.entries[0]
       ? [...plan.played, plan.entries[0].gameId]
       : plan?.played ?? [];
+  // Per-game battle points for the breakdown table (scaled battles only).
+  const pointsByGame: Record<string, Record<string, number>> =
+    scaledBattle && plan
+      ? {
+          ...(plan.gamePoints ?? {}),
+          ...(finalGamePoints && plan.entries[0] ? { [plan.entries[0].gameId]: finalGamePoints } : {}),
+        }
+      : {};
 
   const handleDrawSession = async () => {
     setDrawing(true);
@@ -496,6 +515,68 @@ export default function ResultsClient({ roomCode }: Props) {
           </section>
         )}
 
+        {/* Battle breakdown: where each player's points came from. */}
+        {battleMode && tournamentFinished && scaledBattle && ranked.length > 0 && (
+          <section
+            className="glass mb-6 rounded-2xl border border-white/10 p-4 shadow-lg"
+            aria-labelledby="breakdown-heading"
+          >
+            <h2 id="breakdown-heading" className="mb-1 flex items-center gap-2 text-base font-semibold">
+              <span aria-hidden="true">📊</span> 各款得分
+            </h2>
+            <p className="mb-3 text-xs text-white/55">
+              每款最高分 = {BATTLE_POINTS_PER_GAME}，其他人依比例換算，8 款一樣重要。
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-max border-separate border-spacing-y-1 text-xs tabular-nums">
+                <thead>
+                  <tr className="text-white/50">
+                    <th scope="col" className="px-1 text-left font-medium">
+                      玩家
+                    </th>
+                    {tournamentGameIds.map((id) => {
+                      const g = GAMES.find((entry) => entry.id === id);
+                      return (
+                        <th key={id} scope="col" className="px-1 text-center font-medium" title={g?.name ?? id}>
+                          <span aria-hidden="true">{g?.icon ?? "🎮"}</span>
+                          <span className="sr-only">{g?.name ?? id}</span>
+                        </th>
+                      );
+                    })}
+                    <th scope="col" className="px-1 text-right font-medium">
+                      總分
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranked.map((entry) => (
+                    <tr key={entry.id} className={entry.isMe ? "text-violet-200" : "text-white/80"}>
+                      <th scope="row" className="max-w-[6rem] truncate px-1 text-left font-semibold">
+                        {entry.nickname}
+                      </th>
+                      {tournamentGameIds.map((id) => {
+                        const pts = pointsByGame[id]?.[entry.id];
+                        return (
+                          <td
+                            key={id}
+                            className={cn(
+                              "px-1 text-center",
+                              pts === BATTLE_POINTS_PER_GAME && "font-bold text-yellow-300",
+                            )}
+                          >
+                            {pts ?? "—"}
+                          </td>
+                        );
+                      })}
+                      <td className="px-1 text-right font-bold text-cyan-400">{entry.score}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         {showRankings && achievements.length > 0 && (
           <section
             className="glass mb-6 rounded-2xl border border-white/10 p-4 shadow-lg"
@@ -563,7 +644,9 @@ export default function ResultsClient({ roomCode }: Props) {
                     🎉 8 款遊戲全部完成，決戰總排名已公布！
                   </p>
                   <p className="mb-1 text-xs leading-relaxed text-yellow-100/80">
-                    總積分以各局原始分數直接相加。
+                    {scaledBattle
+                      ? `每款遊戲最高分換算為 ${BATTLE_POINTS_PER_GAME} 分、其他人依比例換算後相加（滿分 ${BATTLE_POINTS_PER_GAME * BATTLE_GAME_COUNT}）。`
+                      : "總積分以各局原始分數直接相加。"}
                   </p>
                   <p className="mb-3 text-xs leading-relaxed text-yellow-100/80">
                     完整比賽：{tournamentGameIds.map((id) => GAMES.find((g) => g.id === id)?.name ?? id).join("、")}

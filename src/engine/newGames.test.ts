@@ -5,7 +5,7 @@ import { getGameEngine } from "./index";
 import { mulberry32, seededShuffle, freshSeed } from "./rng";
 import { SIMON_QUADRANTS, simonSequence, type SimonGameState } from "./simonSays";
 import { isValidLink, normalizeWord, type ChainGameState } from "./wordChain";
-import { SIT_SECONDS, type ChairsGameState } from "./musicalChairs";
+import { SIT_PHASE_SECONDS, type ChairsGameState } from "./musicalChairs";
 import { generateSpawns, type MolesGameState } from "./whackMoles";
 
 function playing<T>(id: string, count = 4): { room: Room<T>; state: T } {
@@ -205,7 +205,7 @@ describe("musicalchairs: seating and elimination", () => {
       room.gameState = next;
     }
     expect(next.phase).toBe("sit"); // resolved after the window closes
-    next = tick<ChairsGameState>("musicalchairs", room, SIT_SECONDS);
+    next = tick<ChairsGameState>("musicalchairs", room, SIT_PHASE_SECONDS);
     expect(next.phase).toBe("round_reveal");
     expect(next.roundEliminatedId).toBe("p4");
     expect(next.survivors).toEqual(["p1", "p2", "p3"]);
@@ -224,7 +224,7 @@ describe("musicalchairs: seating and elimination", () => {
         s = engine.handlePlayerAction(room, id, { type: "sit" });
         room.gameState = s;
       }
-      s = tick<ChairsGameState>("musicalchairs", room, SIT_SECONDS);
+      s = tick<ChairsGameState>("musicalchairs", room, SIT_PHASE_SECONDS);
       room.gameState = s;
       expect(s.phase).toBe(nextPhase);
       expect(s.roundEliminatedId).toBe(expectedOut);

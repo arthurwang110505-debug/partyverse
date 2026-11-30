@@ -42,8 +42,26 @@ function parseSessionPlan(raw: unknown): RoomSessionPlan | undefined {
           ),
         )
       : undefined;
+  const rawPoints = data.gamePoints;
+  const gamePoints =
+    rawPoints && typeof rawPoints === "object" && !Array.isArray(rawPoints)
+      ? Object.fromEntries(
+          Object.entries(rawPoints as Record<string, unknown>)
+            .filter(([, perGame]) => perGame && typeof perGame === "object" && !Array.isArray(perGame))
+            .map(([gameId, perGame]) => [
+              gameId,
+              Object.fromEntries(
+                Object.entries(perGame as Record<string, unknown>).filter(
+                  (entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]),
+                ),
+              ),
+            ]),
+        )
+      : undefined;
   return {
     mode,
+    ...(data.scoring === "scaled" ? { scoring: "scaled" as const } : {}),
+    ...(gamePoints && Object.keys(gamePoints).length ? { gamePoints } : {}),
     // Realtime Database omits null values, so use the mode to restore this
     // distinction: battle has no time cap; the legacy modes default to 3 min.
     budgetMinutes:
