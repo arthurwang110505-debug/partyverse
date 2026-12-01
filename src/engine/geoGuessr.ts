@@ -1,9 +1,9 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { topScorers } from "./scoring";
-import { GEO_LOCATIONS, geoLocationById, type GeoLocation } from "./geoLocations";
+import { GEO_LOCATIONS, GEO_PHOTO_LOCATIONS, geoLocationById, type GeoLocation, type GeoPhoto } from "./geoLocations";
 
 export const GEO_GAME_ID = "geoguessr";
-export type { GeoLocation } from "./geoLocations";
+export type { GeoLocation, GeoPhoto } from "./geoLocations";
 
 /** Round points fall off with distance: 0 km = 100, 1000 km ≈ 51, 3000 km ≈ 14. */
 export const GEO_MAX_POINTS = 100;
@@ -33,6 +33,8 @@ export interface GeoGameState {
   location: GeoLocation;
   /** Starting camera direction for the Street View panorama. */
   heading: number;
+  /** Which of `location.photos` the TV shows when it has no Street View (-1: none). */
+  photoIndex: number;
   /** Upcoming location ids. Always host-only: it would leak every answer. */
   locationOrder: string[];
   /** Ids of *revealed* locations, carried into the room's content history. */
@@ -81,6 +83,24 @@ export function formatKm(km: number): string {
   return `${Math.round(km).toLocaleString("en-US")} 公里`;
 }
 
+/**
+ * Street View needs a Google Maps key. Without one, only locations that have a
+ * freely licensed photo are dealt, so every round has a real scene.
+ */
+export function geoStreetViewEnabled(): boolean {
+  return Boolean((process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "").trim());
+}
+
+export function geoLocationPool(streetView = geoStreetViewEnabled()): GeoLocation[] {
+  return streetView ? GEO_LOCATIONS : GEO_PHOTO_LOCATIONS;
+}
+
+/** The photo for this round, if the location has one. */
+export function roundPhoto(state: Pick<GeoGameState, "location" | "photoIndex">): GeoPhoto | null {
+  const photos = state.location?.photos ?? [];
+  return state.photoIndex >= 0 && state.photoIndex < photos.length ? photos[state.photoIndex] : null;
+}
+
 export function guessTime(room: Pick<Room, "settings">): number {
   return Math.min(120, Math.max(20, room.settings?.timer ?? 45));
 }
@@ -100,13 +120,16 @@ function onlineIds(room: Room<GeoGameState>): string[] {
 
 function roundState(state: GeoGameState, round: number, room: Room<GeoGameState>): GeoGameState {
   const id = state.locationOrder[(round - 1) % Math.max(1, state.locationOrder.length)];
+  const location = geoLocationById(id) ?? GEO_PHOTO_LOCATIONS[(round - 1) % GEO_PHOTO_LOCATIONS.length];
+  const photoCount = location.photos?.length ?? 0;
   return {
     ...state,
     phase: "guessing",
     currentRound: round,
     timeLeft: guessTime(room),
-    location: geoLocationById(id) ?? GEO_LOCATIONS[(round - 1) % GEO_LOCATIONS.length],
+    location,
     heading: Math.floor(Math.random() * 360),
+    photoIndex: photoCount ? Math.floor(Math.random() * photoCount) : -1,
     guesses: {},
     distances: {},
     roundPoints: {},
@@ -143,8 +166,9 @@ function reveal(state: GeoGameState): GeoGameState {
 export const GeoGuessrEngine: GameEngine<GeoGameState> = {
   createGame(room) {
     const history = room.contentHistory?.[GEO_GAME_ID] ?? [];
-    const fresh = GEO_LOCATIONS.filter((loc) => !history.includes(loc.id));
-    const pool = fresh.length >= 10 ? fresh : GEO_LOCATIONS;
+    const all = geoLocationPool();
+    const fresh = all.filter((loc) => !history.includes(loc.id));
+    const pool = fresh.length >= 10 ? fresh : all;
     const locationOrder = shuffle(pool.map((loc) => loc.id));
     const scores: Record<string, number> = {};
     for (const id of Object.keys(room.players)) scores[id] = 0;
@@ -153,8 +177,9 @@ export const GeoGuessrEngine: GameEngine<GeoGameState> = {
       currentRound: 1,
       totalRounds: Math.max(1, Math.min(room.settings?.rounds ?? 5, 10, locationOrder.length)),
       timeLeft: guessTime(room),
-      location: GEO_LOCATIONS[0],
+      location: pool[0],
       heading: 0,
+      photoIndex: -1,
       locationOrder,
       usedPromptIds: [],
       guesses: {},

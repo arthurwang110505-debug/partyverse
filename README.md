@@ -32,18 +32,16 @@ npm run dev
 4. 啟用 **Authentication** → **Anonymous（匿名登入）**
 5. 將專案金鑰複製到 `.env.local`
 
-## Google 街景（環遊世界猜猜看）
+## 環遊世界猜猜看（GeoGuess）— 免 API 金鑰
 
-「環遊世界猜猜看 / GeoGuess」在大螢幕顯示 Google 街景，玩家在手機的世界地圖上插旗，依距離給分（原地 100 分，差 1000 公里約 51 分）。
+大螢幕顯示世界某處的實景，玩家在手機的世界地圖上插旗，依距離給分（原地 100 分，差 1000 公里約 51 分）。**預設不需要任何金鑰。**
 
-1. 在 [Google Cloud Console](https://console.cloud.google.com/google/maps-apis) 啟用 **Maps JavaScript API**，建立一把瀏覽器金鑰。
-2. 金鑰限制：*Application restrictions* 設為你的網域（例如 `https://your-app.vercel.app/*`），*API restrictions* 只勾 Maps JavaScript API。
-3. 在 `.env.local`（以及 Vercel 的 Environment Variables）設定 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`。
-
-- 只有主畫面（電視或主持手機）會載入街景，玩家手機用內建的離線地圖，不會產生地圖費用。動態街景依 Google 計費（每月有免費額度），一場 5 個地點約 5 次載入。
-- 沒有金鑰、金鑰被拒或該地點沒有街景時，自動改用「線索卡」：每過三分之一時間多揭露一條提示，遊戲照樣能玩。
+- **預設畫面：Wikimedia Commons 實景照片。** 115 個地標、219 張自由授權（CC / 公有領域）照片，直接從 Wikimedia 載入，可拖曳、縮放，放著不動會慢慢左右平移。揭曉時顯示攝影者與授權。
+- **選配：Google 360° 街景。** 在 `.env.local`（以及 Vercel 的 Environment Variables）設定 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（瀏覽器金鑰，只開 Maps JavaScript API、限制網域）就會改用街景，題庫也會加入只有街景的 42 個城市街頭。
+- 照片或街景都載入失敗時，自動改用「線索卡」：每過三分之一時間多揭露一條提示。
+- 玩家手機用內建的離線 SVG 地圖，不連任何地圖服務。
 - 答案座標只在主機端，揭曉前不會寫進玩家看得到的 `gameState`。
-- 地點題庫：`src/engine/geoLocations.ts`；地圖底圖：`public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+- 題庫：`src/engine/geoLocations.ts`（手寫城市）＋ `src/engine/geoPhotoSpots.ts`（由 `python3 scripts/build-geo-photos.py` 從 `scripts/geo-commons-photos.json` 產生，5 公里內的同一地點會合併）。地圖底圖：`public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
 
 ## Database Rules
 

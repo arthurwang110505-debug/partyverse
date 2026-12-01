@@ -6,8 +6,9 @@ import { normalizeGameState } from "./state";
 import { assertUniqueIds } from "@/lib/contentAudit";
 import { testRoom } from "@/test/fixtures";
 import { getGameEngine } from "./index";
-import { GEO_LOCATIONS } from "./geoLocations";
-import { GEO_GAME_ID, geoPoints, haversineKm, wrapLng, type GeoGameState } from "./geoGuessr";
+import { GEO_LOCATIONS, GEO_PHOTO_LOCATIONS } from "./geoLocations";
+import { GEO_PHOTO_SPOTS } from "./geoPhotoSpots";
+import { GEO_GAME_ID, geoLocationPool, geoPoints, haversineKm, roundPhoto, wrapLng, type GeoGameState } from "./geoGuessr";
 import { fitView, fromMap, toMap } from "@/components/geo/WorldMap";
 import { visibleHintCount } from "@/components/geo/geoUi";
 import { GAMES } from "@/constants/games";
@@ -89,6 +90,43 @@ describe("geoguessr: content", () => {
       const city = loc.name.split("・")[0];
       for (const hint of loc.hints) expect(hint, `${loc.id} hint names the city`).not.toContain(city);
     }
+  });
+
+  it("has a keyless photo for well over a hundred places, with attribution", () => {
+    expect(GEO_PHOTO_LOCATIONS.length).toBeGreaterThanOrEqual(100);
+    for (const loc of GEO_PHOTO_LOCATIONS) {
+      for (const photo of loc.photos ?? []) {
+        expect(photo.url, loc.id).toMatch(/^https:\/\/[a-z]+\.wikimedia\.org\//);
+        expect(photo.page, loc.id).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+        expect(photo.credit.trim(), `${loc.id} credit`).not.toBe("");
+        expect(photo.license, `${loc.id} licence`).toMatch(/^(CC|Public domain|PD|GFDL|FAL|Attribution|No restrictions)/i);
+        expect(photo.credit, `${loc.id} credit has markup`).not.toMatch(/[<>]/);
+      }
+    }
+  });
+
+  it("folds landmark photos into the nearby hand-written city spot instead of duplicating it", () => {
+    const total = GEO_LOCATIONS.reduce((n, loc) => n + (loc.photos?.length ?? 0), 0);
+    expect(total).toBe(GEO_PHOTO_SPOTS.reduce((n, loc) => n + (loc.photos?.length ?? 0), 0));
+    for (let i = 0; i < GEO_LOCATIONS.length; i++) {
+      for (let j = i + 1; j < GEO_LOCATIONS.length; j++) {
+        const a = GEO_LOCATIONS[i];
+        const b = GEO_LOCATIONS[j];
+        if (a.id.startsWith("w") && b.id.startsWith("w")) continue; // two landmarks in one city is fine
+        if (a.country !== b.country) continue;
+        expect(haversineKm(a, b), `${a.name} / ${b.name}`).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  it("deals only photo locations when there is no Maps key", () => {
+    expect(geoLocationPool(false)).toBe(GEO_PHOTO_LOCATIONS);
+    expect(geoLocationPool(true)).toBe(GEO_LOCATIONS);
+    const { room } = started(3, { rounds: 8 });
+    const s = full(room);
+    for (const id of s.locationOrder) expect(GEO_PHOTO_LOCATIONS.some((l) => l.id === id), id).toBe(true);
+    expect(roundPhoto(s)).toEqual(s.location.photos?.[s.photoIndex]);
+    expect(roundPhoto(s)).not.toBeNull();
   });
 
   it("is listed with rules and a guide", () => {

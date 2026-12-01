@@ -64,7 +64,7 @@ export default function PlayGeoGuessr() {
         {state.phase === "guessing" && (
           <>
             <p className="mb-3 text-sm text-white/80">
-              {locked ? "已插旗！等其他人送出 👀" : `看${screenNoun(room)}的街景，在地圖上點一下插旗`}
+              {locked ? "已插旗！等其他人送出 👀" : `看${screenNoun(room)}的畫面，在地圖上點一下插旗`}
             </p>
             <WorldMap
               key={`map-${state.currentRound}`}

@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useGameViewState } from "@/hooks/useGameViewState";
 import { engineRoom } from "@/engine/participants";
-import { formatKm, guessTime, type GeoGameState } from "@/engine/geoGuessr";
+import { formatKm, guessTime, roundPhoto, type GeoGameState } from "@/engine/geoGuessr";
 import { HostGameControls } from "@/components/game/HostGameControls";
 import { HostShell } from "@/components/game/HostShell";
 import { PlayerChip } from "@/components/game/PlayerChip";
 import { RoundTimer } from "@/components/game/RoundTimer";
 import { Confetti } from "@/components/game/Confetti";
 import { StreetViewPane, type StreetViewStatus } from "@/components/geo/StreetViewPane";
+import { PhotoScene, type PhotoSceneStatus } from "@/components/geo/PhotoScene";
 import { WorldMap, type MapLine, type MapMarker } from "@/components/geo/WorldMap";
 import { GEO_ANSWER_COLOR, geoColorOf, visibleHintCount } from "@/components/geo/geoUi";
 import { hasGoogleMapsKey } from "@/lib/googleMaps";
@@ -21,7 +22,14 @@ export default function HostGeoGuessr() {
   const { room } = useRoom();
   const state = useGameViewState<GeoGameState>();
   const players = room ? engineRoom(room).players : {};
-  const [svStatus, setSvStatus] = useState<StreetViewStatus>(hasGoogleMapsKey() ? "loading" : "unavailable");
+  const streetViewOn = hasGoogleMapsKey();
+  const [svStatus, setSvStatus] = useState<StreetViewStatus>(streetViewOn ? "loading" : "unavailable");
+  const [photoStatus, setPhotoStatus] = useState<PhotoSceneStatus>("loading");
+
+  useEffect(() => {
+    setPhotoStatus("loading");
+    if (hasGoogleMapsKey()) setSvStatus("loading");
+  }, [state?.currentRound]);
 
   useEffect(() => {
     if (state?.phase === "reveal") sfx.playSuccess();
@@ -34,6 +42,10 @@ export default function HostGeoGuessr() {
   const guessedCount = ids.filter((id) => state.guesses[id]).length;
   const total = guessTime(room);
   const loc = state.location;
+  const photo = loc ? roundPhoto(state) : null;
+  // Scene priority: Google Street View (needs a key) → Commons photo (keyless) → clue cards.
+  const scene: "streetview" | "photo" | "hints" =
+    streetViewOn && svStatus !== "unavailable" ? "streetview" : photo && photoStatus !== "failed" ? "photo" : "hints";
 
   const markers: MapMarker[] = [];
   const lines: MapLine[] = [];
@@ -61,20 +73,38 @@ export default function HostGeoGuessr() {
         {state.phase === "guessing" && loc && (
           <>
             <div className="relative mx-auto mb-4 h-[58vh] min-h-[280px] w-full overflow-hidden rounded-3xl border-2 border-sky-400/30 bg-slate-900">
-              <StreetViewPane
-                key={`${state.currentRound}-${loc.id}`}
-                lat={loc.lat}
-                lng={loc.lng}
-                heading={state.heading}
-                onStatus={setSvStatus}
-                className="absolute inset-0"
-              />
-              {svStatus === "loading" && (
+              {streetViewOn && (
+                <StreetViewPane
+                  key={`${state.currentRound}-${loc.id}`}
+                  lat={loc.lat}
+                  lng={loc.lng}
+                  heading={state.heading}
+                  onStatus={setSvStatus}
+                  className="absolute inset-0"
+                />
+              )}
+              {scene === "streetview" && svStatus === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-xl font-bold text-white/70">
                   🛰️ 正在傳送到世界某處…
                 </div>
               )}
-              {svStatus === "unavailable" && (
+              {scene === "photo" && photo && (
+                <>
+                  <PhotoScene
+                    key={`${state.currentRound}-${photo.url}`}
+                    photo={photo}
+                    roundKey={state.currentRound}
+                    onStatus={setPhotoStatus}
+                    className="absolute inset-0 h-full w-full"
+                  />
+                  {photoStatus === "loading" && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xl font-bold text-white/70">
+                      🛰️ 正在傳送到世界某處…
+                    </div>
+                  )}
+                </>
+              )}
+              {scene === "hints" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-sky-950 to-emerald-950 p-6">
                   <p className="text-sm font-semibold text-sky-200/80">🧭 線索卡（每過一段時間多一條）</p>
                   <ol className="w-full max-w-2xl space-y-3 text-left">
@@ -88,9 +118,7 @@ export default function HostGeoGuessr() {
                       </li>
                     ))}
                   </ol>
-                  <p className="text-xs text-white/40">
-                    {hasGoogleMapsKey() ? "這個地點暫時載入不了街景，改用線索卡。" : "尚未設定 Google 街景金鑰，改用線索卡。"}
-                  </p>
+                  <p className="text-xs text-white/40">這個地點的畫面暫時載入不了，改用線索卡。</p>
                 </div>
               )}
             </div>
@@ -109,6 +137,11 @@ export default function HostGeoGuessr() {
               {loc.flag} {loc.name}
               <span className="ml-3 text-xl font-bold text-white/60 md:text-2xl">{loc.country}</span>
             </h1>
+            {photo && scene === "photo" && (
+              <p className="-mt-2 mb-4 text-xs text-white/50">
+                📷 {photo.credit} · {photo.license} · Wikimedia Commons
+              </p>
+            )}
             <div className="mb-6 grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
               <WorldMap aspect={0.5} markers={markers} lines={lines} focus={[loc, ...ranking.map((id) => state.guesses[id])]} />
               <ol className="space-y-2 text-left">

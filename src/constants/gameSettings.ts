@@ -158,7 +158,7 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
   },
   geoguessr: {
     timerLabel: "每題作答秒數",
-    timerHint: "全員送出後會提早揭曉。街景越難，秒數可以開越長。",
+    timerHint: "全員送出後會提早揭曉。地點越難，秒數可以開越長。",
     timerMin: 20,
     timerMax: 120,
     defaultTimer: 45,
