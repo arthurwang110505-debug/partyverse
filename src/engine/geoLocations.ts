@@ -1,12 +1,29 @@
 /**
  * Location bank for 環遊世界猜猜看 (GeoGuess).
  *
- * Every spot is a street-level point in a city or town with Google Street View
- * coverage; the TV asks Street View for the nearest outdoor panorama, so the
- * coordinates only need to be close. `hints` are the no-API-key fallback: the
- * TV reveals them one by one when Street View is unavailable. Hints never name
- * the city and get more specific as they go.
+ * Two sources, merged below:
+ * - `CITY_SPOTS`: hand-written street-level points with Google Street View
+ *   coverage and three hand-written hints each.
+ * - `GEO_PHOTO_SPOTS` (generated): landmarks with freely licensed Wikimedia
+ *   Commons photos. Photos need no API key, so they are the default scene;
+ *   Street View is used only when a Maps key is configured.
+ *
+ * A photo spot within a few km of a city spot is folded into it (the city spot
+ * gains its photos), so the same place never appears twice. `hints` are the
+ * last-resort scene when neither Street View nor the photo can load. Hints never
+ * name the place and get more specific as they go.
  */
+import { GEO_PHOTO_SPOTS } from "./geoPhotoSpots";
+
+export interface GeoPhoto {
+  /** Hot-linked Wikimedia image (≈1920 px wide). */
+  url: string;
+  /** Commons file page, for attribution. */
+  page: string;
+  credit: string;
+  license: string;
+}
+
 export interface GeoLocation {
   id: string;
   /** Answer shown at the reveal. */
@@ -15,10 +32,14 @@ export interface GeoLocation {
   flag: string;
   lat: number;
   lng: number;
-  hints: [string, string, string];
+  hints: string[];
+  photos?: GeoPhoto[];
 }
 
-export const GEO_LOCATIONS: GeoLocation[] = [
+/** Photo spots this close to a city spot (same country) are treated as the same place. */
+const MERGE_KM = 5;
+
+const CITY_SPOTS: GeoLocation[] = [
   { id: "g1", name: "台北・西門町", country: "台灣", flag: "🇹🇼", lat: 25.0422, lng: 121.5079, hints: ["機車多到停滿整條人行道", "招牌是繁體中文", "附近有一棟八角形的紅磚老戲院"] },
   { id: "g2", name: "東京・澀谷", country: "日本", flag: "🇯🇵", lat: 35.6595, lng: 139.7005, hints: ["車子靠左行駛", "路口一次湧出上千人斜著過馬路", "附近有一尊等主人的忠犬銅像"] },
   { id: "g3", name: "京都・祇園", country: "日本", flag: "🇯🇵", lat: 35.0037, lng: 135.7788, hints: ["木造町屋、石板小巷", "車子靠左行駛", "運氣好能看到穿和服的藝妓"] },
@@ -62,6 +83,29 @@ export const GEO_LOCATIONS: GeoLocation[] = [
   { id: "g41", name: "布達佩斯", country: "匈牙利", flag: "🇭🇺", lat: 47.4979, lng: 19.0402, hints: ["一條大河把城市分成兩半", "到處都是溫泉浴場", "河邊有一座像蛋糕一樣華麗的國會大廈"] },
   { id: "g42", name: "哥本哈根・新港", country: "丹麥", flag: "🇩🇰", lat: 55.6798, lng: 12.5907, hints: ["腳踏車道比汽車道還寬", "運河邊排著彩色房子", "附近海邊坐著一尊小美人魚銅像"] },
 ];
+
+function roughKm(a: GeoLocation, b: GeoLocation): number {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = b.lat - a.lat;
+  return Math.hypot(x, y) * 111.2;
+}
+
+function mergeBanks(cities: GeoLocation[], photoSpots: GeoLocation[]): GeoLocation[] {
+  const used = new Set<string>();
+  const merged = cities.map((city) => {
+    const near = photoSpots.filter((spot) => spot.country === city.country && roughKm(city, spot) <= MERGE_KM);
+    near.forEach((spot) => used.add(spot.id));
+    const photos = near.flatMap((spot) => spot.photos ?? []);
+    return photos.length ? { ...city, photos: [...(city.photos ?? []), ...photos] } : city;
+  });
+  return [...merged, ...photoSpots.filter((spot) => !used.has(spot.id))];
+}
+
+export const GEO_LOCATIONS: GeoLocation[] = mergeBanks(CITY_SPOTS, GEO_PHOTO_SPOTS);
+
+/** Locations that can be played without a Maps key. */
+export const GEO_PHOTO_LOCATIONS: GeoLocation[] = GEO_LOCATIONS.filter((loc) => (loc.photos?.length ?? 0) > 0);
 
 export function geoLocationById(id: string | undefined): GeoLocation | undefined {
   return GEO_LOCATIONS.find((loc) => loc.id === id);

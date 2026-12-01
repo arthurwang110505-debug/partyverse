@@ -32,18 +32,33 @@ npm run dev
 4. 啟用 **Authentication** → **Anonymous（匿名登入）**
 5. 將專案金鑰複製到 `.env.local`
 
-## Google 街景（環遊世界猜猜看）
+## 環遊世界猜猜看（GeoGuess）— 免 API 金鑰
 
-「環遊世界猜猜看 / GeoGuess」在大螢幕顯示 Google 街景，玩家在手機的世界地圖上插旗，依距離給分（原地 100 分，差 1000 公里約 51 分）。
+**每個人在自己的手機上逛 360° 街景**（環顧、沿著道路到處走），切到「地圖」分頁插旗，依距離給分（原地 100 分，差 1000 公里約 51 分）。**大螢幕負責看結果**：作答時顯示倒數和誰已插旗，揭曉時公布答案、地點照片和所有人的落點。預設不需要任何金鑰。
 
-1. 在 [Google Cloud Console](https://console.cloud.google.com/google/maps-apis) 啟用 **Maps JavaScript API**，建立一把瀏覽器金鑰。
-2. 金鑰限制：*Application restrictions* 設為你的網域（例如 `https://your-app.vercel.app/*`），*API restrictions* 只勾 Maps JavaScript API。
-3. 在 `.env.local`（以及 Vercel 的 Environment Variables）設定 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`。
+**運作方式**
+- 引擎只把不透明的 `sceneId`（地點 id）、起始朝向和照片編號放進公開 `gameState`；座標、地名、題庫順序都只在主機端。
+- 每支手機用 `sceneId` 呼叫 `/api/geo/scene`，伺服器查題庫、找最近的全景，只回傳全景 id、備援照片和線索卡。
+- 手機用 `src/components/geo/KeylessStreetView.tsx`（WebGL，參考上傳的 WorldGuessr clone）顯示全景。全景資料由 `/api/sv/meta`（圖磚尺寸、道路連結）和 `/api/sv/tile`（同源圖磚代理，參數嚴格驗證）提供。
 
-- 只有主畫面（電視或主持手機）會載入街景，玩家手機用內建的離線地圖，不會產生地圖費用。動態街景依 Google 計費（每月有免費額度），一場 5 個地點約 5 次載入。
-- 沒有金鑰、金鑰被拒或該地點沒有街景時，自動改用「線索卡」：每過三分之一時間多揭露一條提示，遊戲照樣能玩。
-- 答案座標只在主機端，揭曉前不會寫進玩家看得到的 `gameState`。
-- 地點題庫：`src/engine/geoLocations.ts`；地圖底圖：`public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+**畫面依序退回**
+
+| 順序 | 畫面 | 說明 |
+| --- | --- | --- |
+| 1 | 免金鑰 360° 街景 | 預設 |
+| 2 | Wikimedia Commons 照片 | 115 個地標、219 張 CC／公有領域照片 |
+| 3 | 線索卡 | 每過三分之一時間多揭露一條提示 |
+
+- 設 `NEXT_PUBLIC_GEO_STREETVIEW=off` 時只用照片和線索卡，而且只出有照片的地點。
+- 預設每題 90 秒，可以調整為 30–180 秒；全員送出後會提早揭曉。
+
+> ⚠️ 免金鑰街景用的是 Google Maps JS 內部、沒有公開文件的端點，不屬於官方 API，違反 Google Maps Platform 服務條款，Google 隨時可能改版或封鎖（例如封鎖 Vercel 的伺服器 IP）。遇到問題時會自動退回照片；要完全關掉，設 `NEXT_PUBLIC_GEO_STREETVIEW=off`。
+
+- **題庫：**
+  - `src/engine/geoLocations.ts`：手寫的城市街頭。
+  - `src/engine/geoPhotoSpots.ts`：由 `python3 scripts/build-geo-photos.py` 從 `scripts/geo-commons-photos.json` 產生。
+  - 兩者 5 公里內的同一地點會合併成一題。
+- **地圖：** 手機和大螢幕都用內建的離線 SVG 地圖 `public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
 
 ## Database Rules
 
