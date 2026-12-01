@@ -32,9 +32,15 @@ export interface GeoGameState {
   timeLeft: number;
   /** The answer. Host-only until the reveal (see privateState). */
   location: GeoLocation;
+  /**
+   * Opaque id of this round's scene (the location id). Public: every phone
+   * resolves it through /api/geo/scene to a panorama (or photo / clue cards)
+   * without ever receiving the coordinates or the name.
+   */
+  sceneId: string;
   /** Starting camera direction for the Street View panorama. */
   heading: number;
-  /** Which of `location.photos` the TV shows when it has no Street View (-1: none). */
+  /** Which of `location.photos` is the fallback scene (-1: none). */
   photoIndex: number;
   /** Upcoming location ids. Always host-only: it would leak every answer. */
   locationOrder: string[];
@@ -85,8 +91,7 @@ export function formatKm(km: number): string {
 }
 
 /**
- * With Street View (keyless by default, or a Maps key) every location can be
- * dealt. With Street View switched off (`NEXT_PUBLIC_GEO_STREETVIEW=off`), only
+ * With Street View (keyless, on by default) every location can be dealt. With Street View switched off (`NEXT_PUBLIC_GEO_STREETVIEW=off`), only
  * locations that have a freely licensed photo are dealt, so every round still
  * has a real scene.
  */
@@ -104,8 +109,12 @@ export function roundPhoto(state: Pick<GeoGameState, "location" | "photoIndex">)
   return state.photoIndex >= 0 && state.photoIndex < photos.length ? photos[state.photoIndex] : null;
 }
 
+export const GEO_DEFAULT_SECONDS = 90;
+export const GEO_MAX_SECONDS = 180;
+
+/** Players walk around on their own phones, so rounds are long. */
 export function guessTime(room: Pick<Room, "settings">): number {
-  return Math.min(120, Math.max(20, room.settings?.timer ?? 45));
+  return Math.min(GEO_MAX_SECONDS, Math.max(20, room.settings?.timer ?? GEO_DEFAULT_SECONDS));
 }
 
 function shuffle<T>(items: readonly T[]): T[] {
@@ -131,6 +140,7 @@ function roundState(state: GeoGameState, round: number, room: Room<GeoGameState>
     currentRound: round,
     timeLeft: guessTime(room),
     location,
+    sceneId: location.id,
     heading: Math.floor(Math.random() * 360),
     photoIndex: photoCount ? Math.floor(Math.random() * photoCount) : -1,
     guesses: {},
@@ -181,6 +191,7 @@ export const GeoGuessrEngine: GameEngine<GeoGameState> = {
       totalRounds: Math.max(1, Math.min(room.settings?.rounds ?? 5, 10, locationOrder.length)),
       timeLeft: guessTime(room),
       location: pool[0],
+      sceneId: pool[0].id,
       heading: 0,
       photoIndex: -1,
       locationOrder,

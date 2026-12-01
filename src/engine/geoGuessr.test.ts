@@ -9,7 +9,7 @@ import { getGameEngine } from "./index";
 import { GEO_LOCATIONS, GEO_PHOTO_LOCATIONS } from "./geoLocations";
 import { GEO_PHOTO_SPOTS } from "./geoPhotoSpots";
 import { geoStreetViewSource } from "@/lib/geoStreetView";
-import { GEO_GAME_ID, geoLocationPool, geoPoints, haversineKm, roundPhoto, wrapLng, type GeoGameState } from "./geoGuessr";
+import { GEO_DEFAULT_SECONDS, GEO_GAME_ID, GEO_MAX_SECONDS, guessTime, geoLocationPool, geoPoints, haversineKm, roundPhoto, wrapLng, type GeoGameState } from "./geoGuessr";
 import { fitView, fromMap, toMap } from "@/components/geo/WorldMap";
 import { visibleHintCount } from "@/components/geo/geoUi";
 import { GAMES } from "@/constants/games";
@@ -135,12 +135,6 @@ describe("geoguessr: content", () => {
     } finally {
       vi.unstubAllEnvs();
     }
-    vi.stubEnv("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY", "abc");
-    try {
-      expect(geoStreetViewSource()).toBe("google-key");
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   it("is listed with rules and a guide", () => {
@@ -225,6 +219,15 @@ describe("geoguessr: engine", () => {
   });
 });
 
+describe("geoguessr: round length", () => {
+  it("gives players time to walk around on their phones", () => {
+    const { room } = started(2);
+    expect(guessTime(room)).toBe(GEO_DEFAULT_SECONDS);
+    expect(room.gameState.timeLeft).toBeGreaterThanOrEqual(GEO_DEFAULT_SECONDS - 1);
+    expect(guessTime({ settings: { ...room.settings, timer: 999 } })).toBe(GEO_MAX_SECONDS);
+  });
+});
+
 describe("geoguessr: secrets", () => {
   it("keeps the answer and the deck off phones until the reveal", () => {
     const { room } = started(3);
@@ -240,6 +243,11 @@ describe("geoguessr: secrets", () => {
 
     const phone = viewGameState({ ...room, gameState: publicState } as Room, "p2");
     expect(phone.location).toBeUndefined();
+    // Phones explore the scene themselves: they get its opaque id, never the name.
+    const loc = s.location as { id: string; name: string; country: string };
+    expect(phone.sceneId).toBe(loc.id);
+    expect(phone.sceneId).toMatch(/^[gw]\d+$/);
+    expect(JSON.stringify(publicState)).not.toContain(loc.name);
 
     const revealed = splitSecrets(GEO_GAME_ID, { ...s, phase: "reveal" });
     expect(revealed.publicState.location).toEqual(s.location);

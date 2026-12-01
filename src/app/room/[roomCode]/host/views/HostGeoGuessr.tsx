@@ -1,37 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useGameViewState } from "@/hooks/useGameViewState";
 import { engineRoom } from "@/engine/participants";
-import { formatKm, guessTime, roundPhoto, type GeoGameState } from "@/engine/geoGuessr";
+import { formatKm, guessTime, type GeoGameState } from "@/engine/geoGuessr";
 import { HostGameControls } from "@/components/game/HostGameControls";
 import { HostShell } from "@/components/game/HostShell";
 import { PlayerChip } from "@/components/game/PlayerChip";
 import { RoundTimer } from "@/components/game/RoundTimer";
 import { Confetti } from "@/components/game/Confetti";
-import { StreetViewPane, type StreetViewStatus } from "@/components/geo/StreetViewPane";
-import { PhotoScene, type PhotoSceneStatus } from "@/components/geo/PhotoScene";
-import { KeylessStreetView } from "@/components/geo/KeylessStreetView";
-import { geoStreetViewSource } from "@/lib/geoStreetView";
 import { WorldMap, type MapLine, type MapMarker } from "@/components/geo/WorldMap";
-import { GEO_ANSWER_COLOR, geoColorOf, visibleHintCount } from "@/components/geo/geoUi";
+import { GEO_ANSWER_COLOR, geoColorOf } from "@/components/geo/geoUi";
 import { sfx } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
+/**
+ * The shared screen is the scoreboard: everyone explores the scene on their own
+ * phone, the TV shows who has pinned a guess, then reveals the answer, a photo
+ * of the place and every guess on the world map.
+ */
 export default function HostGeoGuessr() {
   const { room } = useRoom();
   const state = useGameViewState<GeoGameState>();
   const players = room ? engineRoom(room).players : {};
-  const svSource = geoStreetViewSource();
-  const streetViewOn = svSource !== "off";
-  const [svStatus, setSvStatus] = useState<StreetViewStatus>(streetViewOn ? "loading" : "unavailable");
-  const [photoStatus, setPhotoStatus] = useState<PhotoSceneStatus>("loading");
-
-  useEffect(() => {
-    setPhotoStatus("loading");
-    if (geoStreetViewSource() !== "off") setSvStatus("loading");
-  }, [state?.currentRound]);
 
   useEffect(() => {
     if (state?.phase === "reveal") sfx.playSuccess();
@@ -44,10 +36,8 @@ export default function HostGeoGuessr() {
   const guessedCount = ids.filter((id) => state.guesses[id]).length;
   const total = guessTime(room);
   const loc = state.location;
-  const photo = loc ? roundPhoto(state) : null;
-  // Scene priority: 360° Street View (keyless, or official with a key) → Commons photo → clue cards.
-  const scene: "streetview" | "photo" | "hints" =
-    streetViewOn && svStatus !== "unavailable" ? "streetview" : photo && photoStatus !== "failed" ? "photo" : "hints";
+  // At the reveal, show a photo of the place (the one phones fell back to, or the first).
+  const revealPhoto = loc?.photos?.length ? loc.photos[Math.max(0, state.photoIndex)] ?? loc.photos[0] : null;
 
   const markers: MapMarker[] = [];
   const lines: MapLine[] = [];
@@ -72,75 +62,29 @@ export default function HostGeoGuessr() {
           環遊世界猜猜看 🌍 · 第 {state.currentRound} / {state.totalRounds} 個地點
         </p>
 
-        {state.phase === "guessing" && loc && (
-          <>
-            <div className="relative mx-auto mb-4 h-[58vh] min-h-[280px] w-full overflow-hidden rounded-3xl border-2 border-sky-400/30 bg-slate-900">
-              {svSource === "keyless" && (
-                <KeylessStreetView
-                  key={`${state.currentRound}-${loc.id}`}
-                  lat={loc.lat}
-                  lng={loc.lng}
-                  heading={state.heading}
-                  onStatus={setSvStatus}
-                  className="absolute inset-0"
+        {state.phase === "guessing" && (
+          <div className="mx-auto mb-8 max-w-3xl">
+            <p className="mb-2 text-7xl md:text-8xl" aria-hidden="true">
+              <span className="inline-block animate-[spin_12s_linear_infinite]">🌍</span>
+            </p>
+            <h1 className="mb-2 text-3xl font-black text-white md:text-5xl">大家正在手機上環遊世界</h1>
+            <p className="mb-6 text-lg text-white/70 md:text-xl">在自己的手機裡逛 360° 街景，找線索、打開地圖插旗！</p>
+            <RoundTimer timeLeft={state.timeLeft} total={total} endLabel="揭曉答案" />
+            <div className="mx-auto mt-5 max-w-md">
+              <div className="mb-2 flex justify-between text-sm text-white/70">
+                <span>📍 已插旗</span>
+                <span className="font-black tabular-nums text-white">
+                  {guessedCount} / {ids.length}
+                </span>
+              </div>
+              <div className="h-3 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-500"
+                  style={{ width: `${ids.length ? (guessedCount / ids.length) * 100 : 0}%` }}
                 />
-              )}
-              {svSource === "google-key" && (
-                <StreetViewPane
-                  key={`${state.currentRound}-${loc.id}`}
-                  lat={loc.lat}
-                  lng={loc.lng}
-                  heading={state.heading}
-                  onStatus={setSvStatus}
-                  className="absolute inset-0"
-                />
-              )}
-              {scene === "streetview" && svStatus === "loading" && (
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-xl font-bold text-white/70">
-                  🛰️ 正在傳送到世界某處…
-                </div>
-              )}
-              {scene === "photo" && photo && (
-                <>
-                  <PhotoScene
-                    key={`${state.currentRound}-${photo.url}`}
-                    photo={photo}
-                    roundKey={state.currentRound}
-                    onStatus={setPhotoStatus}
-                    className="absolute inset-0 h-full w-full"
-                  />
-                  {photoStatus === "loading" && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xl font-bold text-white/70">
-                      🛰️ 正在傳送到世界某處…
-                    </div>
-                  )}
-                </>
-              )}
-              {scene === "hints" && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-sky-950 to-emerald-950 p-6">
-                  <p className="text-sm font-semibold text-sky-200/80">🧭 線索卡（每過一段時間多一條）</p>
-                  <ol className="w-full max-w-2xl space-y-3 text-left">
-                    {loc.hints.slice(0, visibleHintCount(state.timeLeft, total)).map((hint, i) => (
-                      <li
-                        key={hint}
-                        className="rounded-2xl border border-white/15 bg-white/10 px-5 py-4 text-2xl font-bold text-white md:text-3xl"
-                      >
-                        <span className="mr-3 text-sky-300">{i + 1}.</span>
-                        {hint}
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="text-xs text-white/40">這個地點的畫面暫時載入不了，改用線索卡。</p>
-                </div>
-              )}
+              </div>
             </div>
-            <div className="mx-auto mb-6 max-w-md">
-              <RoundTimer timeLeft={state.timeLeft} total={total} endLabel="揭曉答案" />
-              <p className="mt-3 text-white/60">
-                📍 已插旗 {guessedCount} / {ids.length}
-              </p>
-            </div>
-          </>
+          </div>
         )}
 
         {state.phase === "reveal" && loc && (
@@ -149,14 +93,24 @@ export default function HostGeoGuessr() {
               {loc.flag} {loc.name}
               <span className="ml-3 text-xl font-bold text-white/60 md:text-2xl">{loc.country}</span>
             </h1>
-            {photo && scene === "photo" && (
-              <p className="-mt-2 mb-4 text-xs text-white/50">
-                📷 {photo.credit} · {photo.license} · Wikimedia Commons
-              </p>
-            )}
             <div className="mb-6 grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
               <WorldMap aspect={0.5} markers={markers} lines={lines} focus={[loc, ...ranking.map((id) => state.guesses[id])]} />
-              <ol className="space-y-2 text-left">
+              <div className="space-y-3">
+                {revealPhoto && (
+                  <figure className="overflow-hidden rounded-2xl border border-white/10 bg-black">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- hot-linked Commons photo */}
+                    <img
+                      src={revealPhoto.url}
+                      alt={loc.name}
+                      referrerPolicy="no-referrer"
+                      className="aspect-video w-full object-cover"
+                    />
+                    <figcaption className="px-3 py-1.5 text-left text-[11px] text-white/50">
+                      📷 {revealPhoto.credit} · {revealPhoto.license} · Wikimedia Commons
+                    </figcaption>
+                  </figure>
+                )}
+                <ol className="space-y-2 text-left">
                 {ranking.length === 0 && <li className="text-white/60">這題沒有人插旗 😴</li>}
                 {ranking.map((id, i) => (
                   <li
@@ -175,7 +129,8 @@ export default function HostGeoGuessr() {
                     <span className="w-14 text-right font-black text-emerald-300">+{state.roundPoints[id] ?? 0}</span>
                   </li>
                 ))}
-              </ol>
+                </ol>
+              </div>
             </div>
           </>
         )}
@@ -198,7 +153,7 @@ export default function HostGeoGuessr() {
                 state.phase === "guessing"
                   ? state.guesses[id]
                     ? "已插旗 📍"
-                    : "觀察中…"
+                    : "探索中…"
                   : state.phase === "reveal"
                     ? state.guesses[id]
                       ? `+${state.roundPoints[id] ?? 0}`

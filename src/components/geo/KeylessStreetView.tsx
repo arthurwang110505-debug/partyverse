@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PanoHit, PanoMeta, StreetViewLink } from "@/lib/streetviewKeyless";
+import type { PanoMeta, StreetViewLink } from "@/lib/streetviewKeyless";
 
 export type KeylessStreetViewStatus = "loading" | "ready" | "unavailable";
 
 interface Props {
-  lat: number;
-  lng: number;
+  /** Panorama to start from (resolved by /api/geo/scene). */
+  panoid: string;
   /** Starting compass bearing of the camera (degrees). */
   heading: number;
+  /** Slowly turn on its own when nobody touches it (nice on a TV, not on a phone). */
+  autoTurn?: boolean;
   onStatus?: (status: KeylessStreetViewStatus) => void;
   className?: string;
 }
@@ -22,8 +24,8 @@ interface Props {
  * whatever you're looking at, and the arrow ring steps to neighbouring
  * panoramas along the road.
  *
- * TV-friendly extras: the camera slowly turns on its own when nobody touches
- * it, ←/→ turn, ↑ walks the way you face, and "回到起點" jumps back.
+ * Extras: ←/→ turn, ↑ walks the way you face, "回到起點" jumps back, and an
+ * optional slow idle turn for passive screens.
  */
 
 const TILE = 512;
@@ -121,10 +123,11 @@ const norm360 = (deg: number) => ((deg % 360) + 360) % 360;
 /** Signed difference a − b in (−180, 180]. */
 const angleDiff = (a: number, b: number) => ((a - b + 540) % 360) - 180;
 
-export function KeylessStreetView({ lat, lng, heading, onStatus, className }: Props) {
+export function KeylessStreetView({ panoid: startPano, heading, autoTurn = false, onStatus, className }: Props) {
+  const autoTurnRef = useRef(autoTurn);
+  autoTurnRef.current = autoTurn;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [startPano, setStartPano] = useState<string | null>(null);
-  const [pano, setPano] = useState<string | null>(null);
+  const [pano, setPano] = useState<string>(startPano);
   const [links, setLinks] = useState<StreetViewLink[]>([]);
   const [status, setStatus] = useState<KeylessStreetViewStatus>("loading");
   const [stepping, setStepping] = useState(false);
@@ -143,36 +146,17 @@ export function KeylessStreetView({ lat, lng, heading, onStatus, className }: Pr
     statusCb.current?.(status);
   }, [status]);
 
-  // 1. Find the panorama nearest to the location.
+  // A new starting panorama resets the walk.
   useEffect(() => {
-    const ctrl = new AbortController();
-    let cancelled = false;
     everReady.current = false;
+    prevPano.current = null;
     setStatus("loading");
-    setStartPano(null);
-    setPano(null);
+    setPano(startPano);
     setSteps(0);
+    setStepping(false);
     cam.current.yaw = heading * D2R;
     cam.current.pitch = -0.03;
-    const timer = window.setTimeout(() => ctrl.abort(), FIRST_PIXELS_TIMEOUT_MS);
-    fetch(`/api/sv/lookup?lat=${lat}&lng=${lng}`, { signal: ctrl.signal })
-      .then((res) => (res.ok ? (res.json() as Promise<PanoHit>) : null))
-      .then((hit) => {
-        if (cancelled) return;
-        if (!hit?.panoid) return setStatus("unavailable");
-        setStartPano(hit.panoid);
-        setPano(hit.panoid);
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("unavailable");
-      })
-      .finally(() => window.clearTimeout(timer));
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [lat, lng, heading]);
+  }, [startPano, heading]);
 
   const stepTo = useCallback(
     (next: string) => {
@@ -186,7 +170,6 @@ export function KeylessStreetView({ lat, lng, heading, onStatus, className }: Pr
   );
 
   const backToStart = useCallback(() => {
-    if (!startPano) return;
     lastInput.current = Date.now();
     setSteps(0);
     setPano(startPano);
@@ -443,7 +426,7 @@ export function KeylessStreetView({ lat, lng, heading, onStatus, className }: Pr
           const decay = Math.exp(-6 * dt);
           c.vYaw *= decay;
           c.vPitch *= decay;
-        } else if (Date.now() - lastInput.current > IDLE_RESUME_MS) {
+        } else if (autoTurnRef.current && Date.now() - lastInput.current > IDLE_RESUME_MS) {
           c.yaw += IDLE_TURN * dt;
           c.pitch += (-0.03 - c.pitch) * Math.min(1, dt);
         }

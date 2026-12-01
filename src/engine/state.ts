@@ -74,6 +74,7 @@ export function normalizeGameState(gameId: string, value: unknown): Record<strin
   if (gameId === "geoguessr") {
     state.bestGuess ??= null;
     state.photoIndex ??= -1;
+    state.sceneId ??= "";
     if (state.location && typeof state.location === "object") {
       const loc = state.location as { hints?: unknown; photos?: unknown };
       state.location = {

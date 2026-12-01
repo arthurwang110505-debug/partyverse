@@ -6,7 +6,7 @@ import type { GeoPhoto } from "@/engine/geoGuessr";
 export type PhotoSceneStatus = "loading" | "ready" | "failed";
 
 interface Props {
-  photo: GeoPhoto;
+  photo: Pick<GeoPhoto, "url" | "credit" | "license">;
   /** Changes every round so the view resets. */
   roundKey: string | number;
   onStatus?: (status: PhotoSceneStatus) => void;
