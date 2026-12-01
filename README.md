@@ -34,14 +34,19 @@ npm run dev
 
 ## 環遊世界猜猜看（GeoGuess）— 免 API 金鑰
 
-大螢幕顯示世界某處的實景，玩家在手機的世界地圖上插旗，依距離給分（原地 100 分，差 1000 公里約 51 分）。**預設不需要任何金鑰。**
+大螢幕顯示世界某處的 **360° 街景，可以環顧、沿著道路到處走**；玩家在手機的世界地圖上插旗，依距離給分（原地 100 分，差 1000 公里約 51 分）。**預設不需要任何金鑰。**
 
-- **預設畫面：Wikimedia Commons 實景照片。** 115 個地標、219 張自由授權（CC / 公有領域）照片，直接從 Wikimedia 載入，可拖曳、縮放，放著不動會慢慢左右平移。揭曉時顯示攝影者與授權。
-- **選配：Google 360° 街景。** 在 `.env.local`（以及 Vercel 的 Environment Variables）設定 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（瀏覽器金鑰，只開 Maps JavaScript API、限制網域）就會改用街景，題庫也會加入只有街景的 42 個城市街頭。
-- 照片或街景都載入失敗時，自動改用「線索卡」：每過三分之一時間多揭露一條提示。
-- 玩家手機用內建的離線 SVG 地圖，不連任何地圖服務。
-- 答案座標只在主機端，揭曉前不會寫進玩家看得到的 `gameState`。
-- 題庫：`src/engine/geoLocations.ts`（手寫城市）＋ `src/engine/geoPhotoSpots.ts`（由 `python3 scripts/build-geo-photos.py` 從 `scripts/geo-commons-photos.json` 產生，5 公里內的同一地點會合併）。地圖底圖：`public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+| 畫面來源 | 何時使用 |
+| --- | --- |
+| **免金鑰 360° 街景**（預設） | 參考上傳的 WorldGuessr clone：伺服器 `/api/sv/lookup`、`/api/sv/meta`、`/api/sv/tile` 找最近的全景、讀取道路連結、代理圖磚；`src/components/geo/KeylessStreetView.tsx` 用 WebGL 畫全景。拖曳環顧、滾輪／雙擊／雙指縮放、點箭頭（或鍵盤 ↑）沿路前進、←/→ 轉向、「回到起點」；沒人操作時會慢慢轉。 |
+| **Wikimedia Commons 實景照片** | 街景載入失敗的地點自動改用；`NEXT_PUBLIC_GEO_STREETVIEW=off` 時只用照片。115 個地標、219 張 CC／公有領域照片，揭曉時顯示攝影者與授權。 |
+| **線索卡** | 街景和照片都失敗時，每過三分之一時間多揭露一條提示。 |
+| **官方 Google 街景** | 設定 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` 時改用 Maps JavaScript API（合規、按量計費）。 |
+
+> ⚠️ 免金鑰街景用的是 Google Maps JS 內部、沒有公開文件的端點，不屬於官方 API，違反 Google Maps Platform 服務條款，Google 隨時可能改版或封鎖（例如封鎖 Vercel 的伺服器 IP）。遇到問題時遊戲會自動退回照片；要完全關掉，設 `NEXT_PUBLIC_GEO_STREETVIEW=off`。
+
+- 玩家手機用內建的離線 SVG 地圖，不連任何地圖服務。答案座標只在主機端，揭曉前不會寫進玩家看得到的 `gameState`。
+- 題庫：`src/engine/geoLocations.ts`（手寫城市街頭）＋ `src/engine/geoPhotoSpots.ts`（由 `python3 scripts/build-geo-photos.py` 從 `scripts/geo-commons-photos.json` 產生，5 公里內的同一地點會合併）。地圖底圖：`public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
 
 ## Database Rules
 

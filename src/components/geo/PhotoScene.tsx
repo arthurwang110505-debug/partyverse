@@ -120,7 +120,7 @@ export function PhotoScene({ photo, roundKey, onStatus, className }: Props) {
   return (
     <div
       ref={boxRef}
-      className={`relative touch-none select-none overflow-hidden bg-black ${className ?? ""}`}
+      className={`touch-none select-none overflow-hidden bg-black ${className ?? "relative h-full w-full"}`}
       style={{ cursor: status === "ready" ? "grab" : "default" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

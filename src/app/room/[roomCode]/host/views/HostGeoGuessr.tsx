@@ -12,9 +12,10 @@ import { RoundTimer } from "@/components/game/RoundTimer";
 import { Confetti } from "@/components/game/Confetti";
 import { StreetViewPane, type StreetViewStatus } from "@/components/geo/StreetViewPane";
 import { PhotoScene, type PhotoSceneStatus } from "@/components/geo/PhotoScene";
+import { KeylessStreetView } from "@/components/geo/KeylessStreetView";
+import { geoStreetViewSource } from "@/lib/geoStreetView";
 import { WorldMap, type MapLine, type MapMarker } from "@/components/geo/WorldMap";
 import { GEO_ANSWER_COLOR, geoColorOf, visibleHintCount } from "@/components/geo/geoUi";
-import { hasGoogleMapsKey } from "@/lib/googleMaps";
 import { sfx } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -22,13 +23,14 @@ export default function HostGeoGuessr() {
   const { room } = useRoom();
   const state = useGameViewState<GeoGameState>();
   const players = room ? engineRoom(room).players : {};
-  const streetViewOn = hasGoogleMapsKey();
+  const svSource = geoStreetViewSource();
+  const streetViewOn = svSource !== "off";
   const [svStatus, setSvStatus] = useState<StreetViewStatus>(streetViewOn ? "loading" : "unavailable");
   const [photoStatus, setPhotoStatus] = useState<PhotoSceneStatus>("loading");
 
   useEffect(() => {
     setPhotoStatus("loading");
-    if (hasGoogleMapsKey()) setSvStatus("loading");
+    if (geoStreetViewSource() !== "off") setSvStatus("loading");
   }, [state?.currentRound]);
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function HostGeoGuessr() {
   const total = guessTime(room);
   const loc = state.location;
   const photo = loc ? roundPhoto(state) : null;
-  // Scene priority: Google Street View (needs a key) → Commons photo (keyless) → clue cards.
+  // Scene priority: 360° Street View (keyless, or official with a key) → Commons photo → clue cards.
   const scene: "streetview" | "photo" | "hints" =
     streetViewOn && svStatus !== "unavailable" ? "streetview" : photo && photoStatus !== "failed" ? "photo" : "hints";
 
@@ -73,7 +75,17 @@ export default function HostGeoGuessr() {
         {state.phase === "guessing" && loc && (
           <>
             <div className="relative mx-auto mb-4 h-[58vh] min-h-[280px] w-full overflow-hidden rounded-3xl border-2 border-sky-400/30 bg-slate-900">
-              {streetViewOn && (
+              {svSource === "keyless" && (
+                <KeylessStreetView
+                  key={`${state.currentRound}-${loc.id}`}
+                  lat={loc.lat}
+                  lng={loc.lng}
+                  heading={state.heading}
+                  onStatus={setSvStatus}
+                  className="absolute inset-0"
+                />
+              )}
+              {svSource === "google-key" && (
                 <StreetViewPane
                   key={`${state.currentRound}-${loc.id}`}
                   lat={loc.lat}

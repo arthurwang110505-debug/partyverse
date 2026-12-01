@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Room } from "@/types";
 import { advanceRoomGame, applyRoomAction, startRoomGame } from "@/lib/gameSession";
 import { hydrateGameState, splitSecrets, viewGameState } from "@/lib/privateState";
@@ -8,6 +8,7 @@ import { testRoom } from "@/test/fixtures";
 import { getGameEngine } from "./index";
 import { GEO_LOCATIONS, GEO_PHOTO_LOCATIONS } from "./geoLocations";
 import { GEO_PHOTO_SPOTS } from "./geoPhotoSpots";
+import { geoStreetViewSource } from "@/lib/geoStreetView";
 import { GEO_GAME_ID, geoLocationPool, geoPoints, haversineKm, roundPhoto, wrapLng, type GeoGameState } from "./geoGuessr";
 import { fitView, fromMap, toMap } from "@/components/geo/WorldMap";
 import { visibleHintCount } from "@/components/geo/geoUi";
@@ -119,14 +120,27 @@ describe("geoguessr: content", () => {
     }
   });
 
-  it("deals only photo locations when there is no Maps key", () => {
+  it("deals every location with Street View, and only photo locations with it switched off", () => {
     expect(geoLocationPool(false)).toBe(GEO_PHOTO_LOCATIONS);
     expect(geoLocationPool(true)).toBe(GEO_LOCATIONS);
-    const { room } = started(3, { rounds: 8 });
-    const s = full(room);
-    for (const id of s.locationOrder) expect(GEO_PHOTO_LOCATIONS.some((l) => l.id === id), id).toBe(true);
-    expect(roundPhoto(s)).toEqual(s.location.photos?.[s.photoIndex]);
-    expect(roundPhoto(s)).not.toBeNull();
+    expect(geoStreetViewSource()).toBe("keyless");
+    vi.stubEnv("NEXT_PUBLIC_GEO_STREETVIEW", "off");
+    try {
+      expect(geoStreetViewSource()).toBe("off");
+      const { room } = started(3, { rounds: 8 });
+      const s = full(room);
+      for (const id of s.locationOrder) expect(GEO_PHOTO_LOCATIONS.some((l) => l.id === id), id).toBe(true);
+      expect(roundPhoto(s)).toEqual(s.location.photos?.[s.photoIndex]);
+      expect(roundPhoto(s)).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    vi.stubEnv("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY", "abc");
+    try {
+      expect(geoStreetViewSource()).toBe("google-key");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("is listed with rules and a guide", () => {

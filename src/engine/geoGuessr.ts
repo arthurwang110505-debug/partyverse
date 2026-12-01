@@ -1,5 +1,6 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { topScorers } from "./scoring";
+import { geoStreetViewSource } from "@/lib/geoStreetView";
 import { GEO_LOCATIONS, GEO_PHOTO_LOCATIONS, geoLocationById, type GeoLocation, type GeoPhoto } from "./geoLocations";
 
 export const GEO_GAME_ID = "geoguessr";
@@ -84,11 +85,13 @@ export function formatKm(km: number): string {
 }
 
 /**
- * Street View needs a Google Maps key. Without one, only locations that have a
- * freely licensed photo are dealt, so every round has a real scene.
+ * With Street View (keyless by default, or a Maps key) every location can be
+ * dealt. With Street View switched off (`NEXT_PUBLIC_GEO_STREETVIEW=off`), only
+ * locations that have a freely licensed photo are dealt, so every round still
+ * has a real scene.
  */
 export function geoStreetViewEnabled(): boolean {
-  return Boolean((process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "").trim());
+  return geoStreetViewSource() !== "off";
 }
 
 export function geoLocationPool(streetView = geoStreetViewEnabled()): GeoLocation[] {
