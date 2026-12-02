@@ -58,7 +58,11 @@ npm run dev
   - `src/engine/geoLocations.ts`：手寫的城市街頭。
   - `src/engine/geoPhotoSpots.ts`：由 `python3 scripts/build-geo-photos.py` 從 `scripts/geo-commons-photos.json` 產生。
   - 兩者 5 公里內的同一地點會合併成一題。
-- **地圖：** 手機和大螢幕都用內建的離線 SVG 地圖 `public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+- **地圖：** 手機和大螢幕都用 Leaflet 細節地圖（參考上傳的 WorldGuessr clone），免金鑰：
+  - 「地圖」：CARTO Voyager（OpenStreetMap 資料），可以放大到街道，看得到道路、城鎮和地名。
+  - 「衛星」：Esri World Imagery，疊上國界和地名。
+  - 圖磚伺服器連不上時，自動改用內建的離線 SVG 地圖 `public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+  - 設定在 `src/components/geo/mapTiles.ts`；地圖右下角的版權標示必須保留。
 
 ## Database Rules
 
