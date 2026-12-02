@@ -1,87 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
+import type * as Leaflet from "leaflet";
 import { wrapLng } from "@/engine/geoGuessr";
 import { cn } from "@/lib/utils";
+import { GEO_MAP_MAX_ZOOM, GEO_MAP_TILES, shortestLineEnd } from "./mapTiles";
+import { WorldMapSvg, type LatLng, type MapLine, type MapMarker } from "./WorldMapSvg";
 
-/**
- * Plain equirectangular world map: 1000 × 500 map units for 360° × 180°, so a
- * point is a straight linear conversion and no projection library ships to
- * phones. The coastline art is a pre-rendered SVG (Natural Earth 1:110m).
- */
-export const MAP_W = 1000;
-export const MAP_H = 500;
-const MAP_SRC = "/geo/world-110m.svg";
-const MIN_VIEW_W = MAP_W / 24;
-const TAP_SLOP_PX = 8;
-
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
-
-export interface MapMarker extends LatLng {
-  id: string;
-  /** Emoji or short text drawn inside the pin. */
-  label: string;
-  color: string;
-  /** The answer gets a larger, pulsing star pin. */
-  kind?: "guess" | "answer" | "mine";
-}
-
-export interface MapLine {
-  id: string;
-  from: LatLng;
-  to: LatLng;
-  color: string;
-}
-
-interface View {
-  x: number;
-  y: number;
-  w: number;
-}
-
-export function toMap({ lat, lng }: LatLng): { x: number; y: number } {
-  return { x: ((wrapLng(lng) + 180) / 360) * MAP_W, y: ((90 - lat) / 180) * MAP_H };
-}
-
-export function fromMap(x: number, y: number): LatLng {
-  const lat = Math.max(-85, Math.min(85, 90 - (y / MAP_H) * 180));
-  return { lat, lng: wrapLng((x / MAP_W) * 360 - 180) };
-}
-
-/** Smallest view (at this aspect) that contains every point, with padding. */
-export function fitView(points: LatLng[], aspect: number, minW = MAP_W / 10): View {
-  if (!points.length) return homeView(aspect);
-  const xs = points.map((p) => toMap(p).x);
-  const ys = points.map((p) => toMap(p).y);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
-  const w = Math.min(MAP_W, Math.max(minW, (maxX - minX) * 1.35, ((maxY - minY) * 1.35) / aspect));
-  return clampView({ x: (minX + maxX) / 2 - w / 2, y: (minY + maxY) / 2 - (w * aspect) / 2, w }, aspect);
-}
-
-function homeView(aspect: number): View {
-  // Whole width; vertically centred a little north (few guesses land in Antarctica).
-  const h = MAP_W * aspect;
-  if (h >= MAP_H) return { x: 0, y: (MAP_H - h) / 2, w: MAP_W };
-  return { x: 0, y: Math.max(0, Math.min(MAP_H - h, 0.44 * MAP_H - h / 2)), w: MAP_W };
-}
-
-function clampView(view: View, aspect: number): View {
-  const w = Math.max(MIN_VIEW_W, Math.min(MAP_W, view.w));
-  const h = w * aspect;
-  const x = Math.max(0, Math.min(MAP_W - w, view.x));
-  const y = h >= MAP_H ? (MAP_H - h) / 2 : Math.max(0, Math.min(MAP_H - h, view.y));
-  return { x, y, w };
-}
+export type { LatLng, MapLine, MapMarker } from "./WorldMapSvg";
 
 interface Props {
   /** Height ÷ width of the map box. */
   aspect?: number;
+  /** Pan, zoom and tap to pick. Non-interactive maps are a fixed picture (e.g. the reveal). */
   interactive?: boolean;
   markers?: MapMarker[];
   lines?: MapLine[];
@@ -93,227 +25,250 @@ interface Props {
   ariaLabel?: string;
 }
 
-export function WorldMap({
-  aspect = 0.5,
-  interactive = false,
-  markers = [],
-  lines = [],
-  onPick,
-  focus,
-  className,
-  ariaLabel = "世界地圖",
-}: Props) {
+/** No tile at all after this long (or this many errors) → offline SVG map instead. */
+const TILE_GIVE_UP_MS = 12_000;
+const TILE_GIVE_UP_ERRORS = 8;
+/** Never zoom a fit closer than this: the area around the answer stays readable. */
+const FIT_MAX_ZOOM = 7;
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function pinHtml(marker: MapMarker): { html: string; size: number } {
+  const size = marker.kind === "answer" ? 40 : marker.kind === "mine" ? 34 : 30;
+  const ring =
+    marker.kind === "answer"
+      ? `<span class="absolute rounded-full animate-ping" style="left:${size / 2 - size * 0.45}px;top:${size - size * 0.45}px;width:${size * 0.9}px;height:${size * 0.9}px;background:${marker.color};opacity:.35"></span>`
+      : "";
+  const html = `<div class="relative" style="width:${size}px;height:${size}px">${ring}<div style="position:absolute;inset:0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${marker.color};border:2px solid #0f172a;box-shadow:0 3px 10px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);font-size:${Math.round(size * 0.5)}px;line-height:1">${escapeHtml(marker.label)}</span></div></div>`;
+  return { html, size };
+}
+
+/**
+ * Detailed slippy world map (Leaflet + keyless CARTO Voyager tiles, as in the
+ * uploaded WorldGuessr clones): pinch / drag / wheel to zoom down to street
+ * level with roads, towns and place names. If the tile servers can't be
+ * reached it falls back to the built-in offline SVG map.
+ */
+export function WorldMap(props: Props) {
+  const { aspect = 0.5, interactive = false, markers = [], lines = [], focus, className, ariaLabel = "世界地圖" } = props;
   const boxRef = useRef<HTMLDivElement>(null);
-  const focusKey = focus?.map((p) => `${p.lat.toFixed(2)},${p.lng.toFixed(2)}`).join("|") ?? "";
-  const initial = useMemo(
-    () => (focus?.length ? fitView(focus, aspect) : homeView(aspect)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [focusKey, aspect],
-  );
-  const [view, setView] = useState<View>(initial);
-  useEffect(() => setView(initial), [initial]);
+  const mapRef = useRef<Leaflet.Map | null>(null);
+  const libRef = useRef<typeof Leaflet | null>(null);
+  const drawRef = useRef<Leaflet.LayerGroup | null>(null);
+  /** Zoom the ＋/－ buttons are heading to while an animation is still running. */
+  const zoomTarget = useRef<number | null>(null);
+  const [ready, setReady] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const onPickRef = useRef(props.onPick);
+  onPickRef.current = props.onPick;
+  const interactiveRef = useRef(interactive);
+  interactiveRef.current = interactive;
+  const focusKey = focus?.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join("|") ?? "";
 
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{
-    start: View;
-    startX: number;
-    startY: number;
-    startDist: number;
-    multi: boolean;
-    moved: boolean;
-  } | null>(null);
-
-  /** Client pixel → map units under the current view. */
-  const toUnits = useCallback(
-    (clientX: number, clientY: number, v: View) => {
-      const rect = boxRef.current?.getBoundingClientRect();
-      if (!rect || rect.width === 0) return { x: v.x, y: v.y };
-      return {
-        x: v.x + ((clientX - rect.left) / rect.width) * v.w,
-        y: v.y + ((clientY - rect.top) / rect.height) * v.w * aspect,
-      };
-    },
-    [aspect],
-  );
-
-  const zoomAt = useCallback(
-    (factor: number, clientX?: number, clientY?: number) => {
-      setView((v) => {
-        const rect = boxRef.current?.getBoundingClientRect();
-        const cx = clientX ?? (rect ? rect.left + rect.width / 2 : 0);
-        const cy = clientY ?? (rect ? rect.top + rect.height / 2 : 0);
-        const anchor = toUnits(cx, cy, v);
-        const w = Math.max(MIN_VIEW_W, Math.min(MAP_W, v.w / factor));
-        const k = w / v.w;
-        return clampView({ x: anchor.x - (anchor.x - v.x) * k, y: anchor.y - (anchor.y - v.y) * k, w }, aspect);
-      });
-    },
-    [aspect, toUnits],
-  );
-
+  // Create the map once (Leaflet needs `window`, so it is imported on the client).
   useEffect(() => {
-    const el = boxRef.current;
-    if (!el || !interactive) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX, event.clientY);
+    let cancelled = false;
+    let ro: ResizeObserver | null = null;
+    void import("leaflet").then((mod) => {
+      const L = (mod.default ?? mod) as typeof Leaflet;
+      const el = boxRef.current;
+      if (cancelled || !el || mapRef.current) return;
+      libRef.current = L;
+      const map = L.map(el, {
+        zoomControl: false,
+        attributionControl: true,
+        worldCopyJump: true,
+        minZoom: 1,
+        maxZoom: GEO_MAP_MAX_ZOOM,
+        zoomSnap: 0.5,
+        wheelPxPerZoomLevel: 120,
+        maxBounds: [
+          [-85, -540],
+          [85, 540],
+        ],
+        maxBoundsViscosity: 0.8,
+      });
+      map.attributionControl.setPrefix(false);
+      map.fitBounds(
+        [
+          [-50, -170],
+          [70, 170],
+        ],
+        { animate: false },
+      );
+      drawRef.current = L.layerGroup().addTo(map);
+      map.on("click", (event: Leaflet.LeafletMouseEvent) => {
+        if (!interactiveRef.current || !onPickRef.current) return;
+        onPickRef.current({ lat: Math.max(-85, Math.min(85, event.latlng.lat)), lng: wrapLng(event.latlng.lng) });
+      });
+      // Leaflet drops a zoom request made mid-animation; finish the ＋/－ presses afterwards.
+      map.on("zoomend", () => {
+        const target = zoomTarget.current;
+        if (target !== null && target !== map.getZoom()) map.setZoom(target);
+        else zoomTarget.current = null;
+      });
+      ro = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+      ro.observe(el);
+      mapRef.current = map;
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+      mapRef.current?.remove();
+      mapRef.current = null;
+      drawRef.current = null;
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [interactive, zoomAt]);
-
-  const startGesture = (v: View) => {
-    const pts = Array.from(pointers.current.values());
-    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-    const cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-    const dist = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
-    gesture.current = {
-      start: v,
-      startX: cx,
-      startY: cy,
-      startDist: dist,
-      multi: (gesture.current?.multi ?? false) || pts.length > 1,
-      moved: gesture.current?.moved ?? false,
-    };
-  };
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!interactive) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    if (pointers.current.size === 0) gesture.current = null;
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    startGesture(view);
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!interactive || !pointers.current.has(event.pointerId) || !gesture.current) return;
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const g = gesture.current;
-    const pts = Array.from(pointers.current.values());
-    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-    const cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-    if (Math.hypot(cx - g.startX, cy - g.startY) > TAP_SLOP_PX) g.moved = true;
-    const rect = boxRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return;
-
-    let w = g.start.w;
-    if (pts.length > 1 && g.startDist > 0) {
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      w = g.start.w * (g.startDist / Math.max(1, dist));
-      g.moved = true;
-    }
-    w = Math.max(MIN_VIEW_W, Math.min(MAP_W, w));
-    // Keep the map point that was under the gesture's start centre under the current centre.
-    const anchorX = g.start.x + ((g.startX - rect.left) / rect.width) * g.start.w;
-    const anchorY = g.start.y + ((g.startY - rect.top) / rect.height) * g.start.w * aspect;
-    const x = anchorX - ((cx - rect.left) / rect.width) * w;
-    const y = anchorY - ((cy - rect.top) / rect.height) * w * aspect;
-    setView(clampView({ x, y, w }, aspect));
-  };
-
-  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!interactive || !pointers.current.has(event.pointerId)) return;
-    pointers.current.delete(event.pointerId);
-    const g = gesture.current;
-    if (pointers.current.size === 0) {
-      if (g && !g.moved && !g.multi && onPick) {
-        const u = toUnits(event.clientX, event.clientY, view);
-        onPick(fromMap(u.x, u.y));
-      }
-      gesture.current = null;
-    } else {
-      // One finger lifted from a pinch: continue as a pan from here.
-      startGesture(view);
-    }
-  };
-
-  const unit = view.w / MAP_W; // keeps pins the same on-screen size at any zoom
-  const h = view.w * aspect;
-  const graticule = useMemo(() => {
-    const out: string[] = [];
-    for (let lng = -150; lng <= 150; lng += 30) out.push(`M${((lng + 180) / 360) * MAP_W} 0V${MAP_H}`);
-    for (let lat = -60; lat <= 60; lat += 30) out.push(`M0 ${((90 - lat) / 180) * MAP_H}H${MAP_W}`);
-    return out.join("");
   }, []);
 
+  // Street-map tiles, watching for an unreachable tile server.
+  useEffect(() => {
+    const L = libRef.current;
+    const map = mapRef.current;
+    if (!ready || !L || !map) return;
+    let loaded = 0;
+    let errors = 0;
+    const tiles = L.tileLayer(GEO_MAP_TILES.url, {
+      attribution: GEO_MAP_TILES.attribution,
+      subdomains: GEO_MAP_TILES.subdomains,
+      maxNativeZoom: GEO_MAP_TILES.maxNativeZoom,
+      maxZoom: GEO_MAP_MAX_ZOOM,
+      crossOrigin: "anonymous",
+    });
+    tiles.on("tileload", () => loaded++);
+    tiles.on("tileerror", () => {
+      errors++;
+      if (loaded === 0 && errors >= TILE_GIVE_UP_ERRORS) setOffline(true);
+    });
+    tiles.addTo(map);
+    const timer = window.setTimeout(() => {
+      if (loaded === 0) setOffline(true);
+    }, TILE_GIVE_UP_MS);
+    return () => {
+      window.clearTimeout(timer);
+      tiles.remove();
+    };
+  }, [ready]);
+
+  // Interaction on/off (the guess map locks after submitting).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const handlers = [map.dragging, map.touchZoom, map.scrollWheelZoom, map.doubleClickZoom, map.boxZoom, map.keyboard];
+    for (const h of handlers) {
+      if (interactive) h.enable();
+      else h.disable();
+    }
+    boxRef.current?.classList.toggle("cursor-crosshair", interactive);
+  }, [ready, interactive]);
+
+  // Zoom to the focus points (e.g. the answer and every guess at the reveal).
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = libRef.current;
+    if (!ready || !map || !L || !focus?.length) return;
+    if (focus.length === 1) {
+      map.setView([focus[0].lat, focus[0].lng], 5, { animate: false });
+    } else {
+      const ref = focus[0].lng;
+      const pts = focus.map((p) => L.latLng(p.lat, shortestLineEnd(ref, p.lng)));
+      map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: FIT_MAX_ZOOM, animate: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, focusKey]);
+
+  // Pins and dashed guess → answer lines.
+  const drawKey = JSON.stringify([markers, lines]);
+  useEffect(() => {
+    const L = libRef.current;
+    const group = drawRef.current;
+    if (!ready || !L || !group) return;
+    group.clearLayers();
+    for (const line of lines) {
+      const endLng = shortestLineEnd(line.from.lng, line.to.lng);
+      const style = { color: line.color, weight: 3, opacity: 0.95, dashArray: "6 7", lineCap: "round" as const, interactive: false };
+      L.polyline(
+        [
+          [line.from.lat, line.from.lng],
+          [line.to.lat, endLng],
+        ],
+        style,
+      ).addTo(group);
+      // Crossing the date line: draw the same segment again ending at the real pin.
+      if (endLng !== line.to.lng) {
+        const shift = line.to.lng - endLng;
+        L.polyline(
+          [
+            [line.from.lat, line.from.lng + shift],
+            [line.to.lat, line.to.lng],
+          ],
+          style,
+        ).addTo(group);
+      }
+    }
+    for (const m of markers) {
+      const { html, size } = pinHtml(m);
+      L.marker([m.lat, m.lng], {
+        icon: L.divIcon({ html, className: "", iconSize: [size, size], iconAnchor: [size / 2, size] }),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: m.kind === "answer" ? 1000 : m.kind === "mine" ? 500 : 0,
+      }).addTo(group);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, drawKey]);
+
+  // Tile servers unreachable: drop Leaflet and show the offline map.
+  useEffect(() => {
+    if (!offline) return;
+    mapRef.current?.remove();
+    mapRef.current = null;
+  }, [offline]);
+
+  if (offline) return <WorldMapSvg {...props} />;
+
+  const zoomBy = (delta: number) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const next = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), Math.round((zoomTarget.current ?? map.getZoom()) + delta)));
+    zoomTarget.current = next;
+    map.setZoom(next);
+  };
   return (
-    <div className={cn("relative overflow-hidden rounded-2xl border border-white/10 bg-[#0b2a4a]", className)}>
+    <div className={cn("relative isolate overflow-hidden rounded-2xl border border-white/10 bg-[#aad3df]", className)}>
       <div
         ref={boxRef}
-        className={cn("w-full select-none", interactive && "cursor-crosshair touch-none")}
-        style={{ aspectRatio: `${1} / ${aspect}` }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        className={cn("w-full bg-[#aad3df]", interactive && "touch-none")}
+        style={{ aspectRatio: `1 / ${aspect}` }}
         role={interactive ? "application" : "img"}
         aria-label={ariaLabel}
-      >
-        <svg viewBox={`${view.x} ${view.y} ${view.w} ${h}`} className="block h-full w-full" preserveAspectRatio="none">
-          <rect x={-MAP_W} y={-MAP_H} width={MAP_W * 3} height={MAP_H * 3} fill="#0b2a4a" />
-          <path d={graticule} stroke="#ffffff" strokeOpacity={0.07} strokeWidth={0.6 * unit} fill="none" />
-          <image href={MAP_SRC} x={0} y={0} width={MAP_W} height={MAP_H} preserveAspectRatio="none" />
-          {lines.map((line) => {
-            const a = toMap(line.from);
-            const b = toMap(line.to);
-            return (
-              <line
-                key={line.id}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
-                stroke={line.color}
-                strokeWidth={2 * unit}
-                strokeDasharray={`${6 * unit} ${4 * unit}`}
-                strokeLinecap="round"
-              />
-            );
-          })}
-          {markers.map((m) => {
-            const p = toMap(m);
-            const big = m.kind === "answer";
-            const r = (big ? 13 : m.kind === "mine" ? 11 : 10) * unit;
-            return (
-              <g key={m.id} transform={`translate(${p.x} ${p.y})`}>
-                {big && (
-                  <circle r={r * 1.9} fill={m.color} opacity={0.25}>
-                    <animate attributeName="r" values={`${r * 1.2};${r * 2.4};${r * 1.2}`} dur="1.8s" repeatCount="indefinite" />
-                  </circle>
-                )}
-                <path
-                  d={`M0 0 L${-r * 0.55} ${-r * 1.25} A${r} ${r} 0 1 1 ${r * 0.55} ${-r * 1.25} Z`}
-                  fill={m.color}
-                  stroke="#0f172a"
-                  strokeWidth={1.5 * unit}
-                />
-                <text
-                  y={-r * 2.05}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={r * 1.15}
-                  style={{ pointerEvents: "none" }}
-                >
-                  {m.label}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
+        data-map="tiles"
+      />
       {interactive && (
-        <div className="absolute right-2 top-2 flex flex-col gap-1.5">
+        <div className="absolute right-2 top-2 z-[1000] flex flex-col gap-1.5">
           {[
-            { label: "放大", text: "＋", act: () => zoomAt(1.6) },
-            { label: "縮小", text: "－", act: () => zoomAt(1 / 1.6) },
-            { label: "看全世界", text: "🌐", act: () => setView(homeView(aspect)) },
+            { label: "放大", text: "＋", act: () => zoomBy(1) },
+            { label: "縮小", text: "－", act: () => zoomBy(-1) },
+            {
+              label: "看全世界",
+              text: "🌐",
+              act: () =>
+                mapRef.current?.fitBounds(
+                  [
+                    [-50, -170],
+                    [70, 170],
+                  ],
+                  { animate: true },
+                ),
+            },
           ].map((b) => (
             <button
               key={b.label}
               type="button"
               aria-label={b.label}
               onClick={b.act}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-900/80 text-lg font-black text-white shadow active:scale-95"
+              className="flex h-10 w-10 items-center justify-center self-end rounded-xl border border-white/20 bg-slate-900/85 text-lg font-black text-white shadow active:scale-95"
             >
               {b.text}
             </button>
