@@ -11,7 +11,7 @@ import { GEO_PHOTO_SPOTS } from "./geoPhotoSpots";
 import { geoStreetViewSource } from "@/lib/geoStreetView";
 import { GEO_DEFAULT_SECONDS, GEO_GAME_ID, GEO_MAX_SECONDS, guessTime, geoLocationPool, geoPoints, haversineKm, roundPhoto, wrapLng, type GeoGameState } from "./geoGuessr";
 import { fitView, fromMap, toMap } from "@/components/geo/WorldMapSvg";
-import { geoTileLayers, shortestLineEnd } from "@/components/geo/mapTiles";
+import { GEO_MAP_TILES, shortestLineEnd } from "@/components/geo/mapTiles";
 import { visibleHintCount } from "@/components/geo/geoUi";
 import { GAMES } from "@/constants/games";
 import { GAME_GUIDES } from "@/constants/gameGuides";
@@ -72,19 +72,13 @@ describe("geoguessr: maths", () => {
     expect(toMap(p).x).toBeLessThanOrEqual(v.x + v.w);
   });
 
-  it("draws guess lines the short way round and uses keyless detailed tiles", () => {
+  it("draws guess lines the short way round and uses keyless street-map tiles", () => {
     expect(shortestLineEnd(139.7, -157.8)).toBeCloseTo(202.2); // Tokyo → Honolulu over the Pacific
     expect(shortestLineEnd(-157.8, 139.7)).toBeCloseTo(-220.3);
     expect(shortestLineEnd(2.3, 121.5)).toBeCloseTo(121.5);
-    const layers = geoTileLayers();
-    expect(layers.map((l) => l.id)).toEqual(["map", "satellite"]);
-    for (const layer of layers) {
-      expect(layer.sources[0].attribution).not.toBe("");
-      for (const src of layer.sources) {
-        expect(src.url).toMatch(/^https:\/\//);
-        expect(src.url).not.toMatch(/key=|token=/i);
-      }
-    }
+    expect(GEO_MAP_TILES.url).toMatch(/^https:\/\/\{s\}\.basemaps\.cartocdn\.com\/rastertiles\/voyager\//);
+    expect(GEO_MAP_TILES.url).not.toMatch(/key=|token=|arcgis/i);
+    expect(GEO_MAP_TILES.attribution).toContain("OpenStreetMap");
   });
 
   it("reveals one more fallback hint every third of the round", () => {

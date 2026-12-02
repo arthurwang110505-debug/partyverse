@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import { wrapLng } from "@/engine/geoGuessr";
 import { cn } from "@/lib/utils";
-import { GEO_MAP_MAX_ZOOM, geoTileLayers, shortestLineEnd, type GeoTileLayerId } from "./mapTiles";
+import { GEO_MAP_MAX_ZOOM, GEO_MAP_TILES, shortestLineEnd } from "./mapTiles";
 import { WorldMapSvg, type LatLng, type MapLine, type MapMarker } from "./WorldMapSvg";
 
 export type { LatLng, MapLine, MapMarker } from "./WorldMapSvg";
@@ -45,9 +45,9 @@ function pinHtml(marker: MapMarker): { html: string; size: number } {
 }
 
 /**
- * Detailed slippy world map (Leaflet + keyless CARTO / Esri tiles, as in the
+ * Detailed slippy world map (Leaflet + keyless CARTO Voyager tiles, as in the
  * uploaded WorldGuessr clones): pinch / drag / wheel to zoom down to street
- * level, switch between street map and satellite. If the tile servers can't be
+ * level with roads, towns and place names. If the tile servers can't be
  * reached it falls back to the built-in offline SVG map.
  */
 export function WorldMap(props: Props) {
@@ -55,13 +55,11 @@ export function WorldMap(props: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const libRef = useRef<typeof Leaflet | null>(null);
-  const tileGroupRef = useRef<Leaflet.LayerGroup | null>(null);
   const drawRef = useRef<Leaflet.LayerGroup | null>(null);
   /** Zoom the ＋/－ buttons are heading to while an animation is still running. */
   const zoomTarget = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState(false);
-  const [layerId, setLayerId] = useState<GeoTileLayerId>("map");
   const onPickRef = useRef(props.onPick);
   onPickRef.current = props.onPick;
   const interactiveRef = useRef(interactive);
@@ -99,7 +97,6 @@ export function WorldMap(props: Props) {
         ],
         { animate: false },
       );
-      tileGroupRef.current = L.layerGroup().addTo(map);
       drawRef.current = L.layerGroup().addTo(map);
       map.on("click", (event: Leaflet.LeafletMouseEvent) => {
         if (!interactiveRef.current || !onPickRef.current) return;
@@ -121,44 +118,38 @@ export function WorldMap(props: Props) {
       ro?.disconnect();
       mapRef.current?.remove();
       mapRef.current = null;
-      tileGroupRef.current = null;
       drawRef.current = null;
     };
   }, []);
 
-  // Tiles for the chosen layer, watching for an unreachable tile server.
+  // Street-map tiles, watching for an unreachable tile server.
   useEffect(() => {
     const L = libRef.current;
-    const group = tileGroupRef.current;
-    if (!ready || !L || !group) return;
-    group.clearLayers();
-    const layer = geoTileLayers().find((l) => l.id === layerId)!;
+    const map = mapRef.current;
+    if (!ready || !L || !map) return;
     let loaded = 0;
     let errors = 0;
-    layer.sources.forEach((src, i) => {
-      const tiles = L.tileLayer(src.url, {
-        attribution: src.attribution,
-        subdomains: src.subdomains ?? "abc",
-        maxNativeZoom: src.maxNativeZoom,
-        maxZoom: GEO_MAP_MAX_ZOOM,
-        opacity: src.opacity ?? 1,
-        crossOrigin: "anonymous",
-        detectRetina: false,
-      });
-      if (i === 0) {
-        tiles.on("tileload", () => loaded++);
-        tiles.on("tileerror", () => {
-          errors++;
-          if (loaded === 0 && errors >= TILE_GIVE_UP_ERRORS) setOffline(true);
-        });
-      }
-      group.addLayer(tiles);
+    const tiles = L.tileLayer(GEO_MAP_TILES.url, {
+      attribution: GEO_MAP_TILES.attribution,
+      subdomains: GEO_MAP_TILES.subdomains,
+      maxNativeZoom: GEO_MAP_TILES.maxNativeZoom,
+      maxZoom: GEO_MAP_MAX_ZOOM,
+      crossOrigin: "anonymous",
     });
+    tiles.on("tileload", () => loaded++);
+    tiles.on("tileerror", () => {
+      errors++;
+      if (loaded === 0 && errors >= TILE_GIVE_UP_ERRORS) setOffline(true);
+    });
+    tiles.addTo(map);
     const timer = window.setTimeout(() => {
       if (loaded === 0) setOffline(true);
     }, TILE_GIVE_UP_MS);
-    return () => window.clearTimeout(timer);
-  }, [ready, layerId]);
+    return () => {
+      window.clearTimeout(timer);
+      tiles.remove();
+    };
+  }, [ready]);
 
   // Interaction on/off (the guess map locks after submitting).
   useEffect(() => {
@@ -254,18 +245,9 @@ export function WorldMap(props: Props) {
         aria-label={ariaLabel}
         data-map="tiles"
       />
-      <div className="absolute right-2 top-2 z-[1000] flex flex-col gap-1.5">
-        <button
-          type="button"
-          aria-label={layerId === "map" ? "切換成衛星圖" : "切換成地圖"}
-          onClick={() => setLayerId((id) => (id === "map" ? "satellite" : "map"))}
-          className="flex h-10 min-w-10 items-center justify-center gap-1 rounded-xl border border-white/20 bg-slate-900/85 px-2 text-sm font-black text-white shadow active:scale-95"
-        >
-          {layerId === "map" ? "🛰️" : "🗺️"}
-          <span className="text-xs">{layerId === "map" ? "衛星" : "地圖"}</span>
-        </button>
-        {interactive &&
-          [
+      {interactive && (
+        <div className="absolute right-2 top-2 z-[1000] flex flex-col gap-1.5">
+          {[
             { label: "放大", text: "＋", act: () => zoomBy(1) },
             { label: "縮小", text: "－", act: () => zoomBy(-1) },
             {
@@ -291,7 +273,8 @@ export function WorldMap(props: Props) {
               {b.text}
             </button>
           ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
