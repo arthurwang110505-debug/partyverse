@@ -11,7 +11,14 @@ import { GEO_PHOTO_SPOTS } from "./geoPhotoSpots";
 import { geoStreetViewSource } from "@/lib/geoStreetView";
 import { GEO_DEFAULT_SECONDS, GEO_GAME_ID, GEO_MAX_SECONDS, guessTime, geoLocationPool, geoPoints, haversineKm, roundPhoto, wrapLng, type GeoGameState } from "./geoGuessr";
 import { fitView, fromMap, toMap } from "@/components/geo/WorldMapSvg";
-import { GEO_MAP_TILES, shortestLineEnd } from "@/components/geo/mapTiles";
+import {
+  GEO_MAP_HOSTS,
+  GEO_MAP_MAX_ZOOM,
+  GEO_RASTER_FALLBACK,
+  GEO_VECTOR_ATTRIBUTION,
+  GEO_VECTOR_STYLE_URL,
+  shortestLineEnd,
+} from "@/components/geo/mapTiles";
 import { visibleHintCount } from "@/components/geo/geoUi";
 import { GAMES } from "@/constants/games";
 import { GAME_GUIDES } from "@/constants/gameGuides";
@@ -72,13 +79,21 @@ describe("geoguessr: maths", () => {
     expect(toMap(p).x).toBeLessThanOrEqual(v.x + v.w);
   });
 
-  it("draws guess lines the short way round and uses keyless street-map tiles", () => {
+  it("draws guess lines the short way round and uses keyless, non-Google street maps", () => {
     expect(shortestLineEnd(139.7, -157.8)).toBeCloseTo(202.2); // Tokyo → Honolulu over the Pacific
     expect(shortestLineEnd(-157.8, 139.7)).toBeCloseTo(-220.3);
     expect(shortestLineEnd(2.3, 121.5)).toBeCloseTo(121.5);
-    expect(GEO_MAP_TILES.url).toMatch(/^https:\/\/\{s\}\.basemaps\.cartocdn\.com\/rastertiles\/voyager\//);
-    expect(GEO_MAP_TILES.url).not.toMatch(/key=|token=|arcgis/i);
-    expect(GEO_MAP_TILES.attribution).toContain("OpenStreetMap");
+    // Non-Google, keyless base maps that reach street level (CARTO now needs a key).
+    expect(GEO_VECTOR_STYLE_URL).toBe("https://tiles.openfreemap.org/styles/liberty");
+    expect(GEO_RASTER_FALLBACK.url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    for (const url of [GEO_VECTOR_STYLE_URL, GEO_RASTER_FALLBACK.url]) {
+      expect(url).not.toMatch(/key=|token=|google|cartocdn|arcgis/i);
+      expect(GEO_MAP_HOSTS).toContain(new URL(url.replace(/[{}]/g, "")).host);
+    }
+    expect(GEO_MAP_MAX_ZOOM).toBeGreaterThanOrEqual(18);
+    expect(GEO_RASTER_FALLBACK.referrerPolicy).toBe("strict-origin-when-cross-origin");
+    expect(GEO_VECTOR_ATTRIBUTION).toContain("OpenStreetMap");
+    expect(GEO_RASTER_FALLBACK.attribution).toContain("OpenStreetMap");
   });
 
   it("reveals one more fallback hint every third of the round", () => {
