@@ -59,8 +59,10 @@ npm run dev
   - `src/engine/geoPhotoSpots.ts`：由 `python3 scripts/build-geo-photos.py` 從 `scripts/geo-commons-photos.json` 產生。
   - 兩者 5 公里內的同一地點會合併成一題。
 - **地圖：** 手機和大螢幕都用 Leaflet 細節地圖（參考上傳的 WorldGuessr clone），免金鑰：
-  - CARTO Voyager（OpenStreetMap 資料），可以放大到街道，看得到道路、城鎮和地名。
-  - 圖磚伺服器連不上時，自動改用內建的離線 SVG 地圖 `public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+  - 主要底圖：[OpenFreeMap](https://openfreemap.org) Liberty 向量地圖（OpenStreetMap 資料，用 MapLibre 繪製），不需金鑰、不是 Google 地圖，可以一路放大到街道和建築物（zoom 19）。
+  - 裝置不支援 WebGL 或 OpenFreeMap 連不上時，改用 OpenStreetMap 官方圖磚 `tile.openstreetmap.org`（只適合輕量使用，需要 Referer，見 [圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)）。
+  - 兩者都連不上時，自動改用內建的離線 SVG 地圖 `public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
+  - 不再使用 CARTO：2026 年 9 月 25 日起，CARTO 圖磚沒有金鑰只會顯示「API KEY REQUIRED」。
   - 設定在 `src/components/geo/mapTiles.ts`；地圖右下角的版權標示必須保留。
 
 ## Database Rules

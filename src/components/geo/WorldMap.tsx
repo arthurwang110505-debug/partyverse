@@ -1,11 +1,18 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import { wrapLng } from "@/engine/geoGuessr";
 import { cn } from "@/lib/utils";
-import { GEO_MAP_MAX_ZOOM, GEO_MAP_TILES, shortestLineEnd } from "./mapTiles";
+import {
+  GEO_MAP_MAX_ZOOM,
+  GEO_RASTER_FALLBACK,
+  GEO_VECTOR_ATTRIBUTION,
+  GEO_VECTOR_STYLE_URL,
+  shortestLineEnd,
+} from "./mapTiles";
 import { WorldMapSvg, type LatLng, type MapLine, type MapMarker } from "./WorldMapSvg";
 
 export type { LatLng, MapLine, MapMarker } from "./WorldMapSvg";
@@ -25,9 +32,13 @@ interface Props {
   ariaLabel?: string;
 }
 
-/** No tile at all after this long (or this many errors) → offline SVG map instead. */
+/** Vector style not drawn after this long → OSM raster tiles instead. */
+const VECTOR_GIVE_UP_MS = 10_000;
+/** No raster tile at all after this long (or this many errors) → offline SVG map. */
 const TILE_GIVE_UP_MS = 12_000;
 const TILE_GIVE_UP_ERRORS = 8;
+
+export type BaseMapKind = "vector" | "raster";
 /** Never zoom a fit closer than this: the area around the answer stays readable. */
 const FIT_MAX_ZOOM = 7;
 
@@ -45,10 +56,10 @@ function pinHtml(marker: MapMarker): { html: string; size: number } {
 }
 
 /**
- * Detailed slippy world map (Leaflet + keyless CARTO Voyager tiles, as in the
- * uploaded WorldGuessr clones): pinch / drag / wheel to zoom down to street
- * level with roads, towns and place names. If the tile servers can't be
- * reached it falls back to the built-in offline SVG map.
+ * Detailed slippy world map (Leaflet, as in the uploaded WorldGuessr clones)
+ * on a non-Google, keyless base map: OpenFreeMap vector tiles via MapLibre,
+ * falling back to OpenStreetMap raster tiles and finally to the built-in
+ * offline SVG map. Pinch / drag / wheel down to individual streets.
  */
 export function WorldMap(props: Props) {
   const { aspect = 0.5, interactive = false, markers = [], lines = [], focus, className, ariaLabel = "世界地圖" } = props;
@@ -60,6 +71,7 @@ export function WorldMap(props: Props) {
   const zoomTarget = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [base, setBase] = useState<BaseMapKind>("vector");
   const onPickRef = useRef(props.onPick);
   onPickRef.current = props.onPick;
   const interactiveRef = useRef(interactive);
@@ -122,34 +134,71 @@ export function WorldMap(props: Props) {
     };
   }, []);
 
-  // Street-map tiles, watching for an unreachable tile server.
+  // Base map: OpenFreeMap vector tiles, or OSM raster tiles when that fails.
   useEffect(() => {
     const L = libRef.current;
     const map = mapRef.current;
     if (!ready || !L || !map) return;
-    let loaded = 0;
-    let errors = 0;
-    const tiles = L.tileLayer(GEO_MAP_TILES.url, {
-      attribution: GEO_MAP_TILES.attribution,
-      subdomains: GEO_MAP_TILES.subdomains,
-      maxNativeZoom: GEO_MAP_TILES.maxNativeZoom,
-      maxZoom: GEO_MAP_MAX_ZOOM,
-      crossOrigin: "anonymous",
-    });
-    tiles.on("tileload", () => loaded++);
-    tiles.on("tileerror", () => {
-      errors++;
-      if (loaded === 0 && errors >= TILE_GIVE_UP_ERRORS) setOffline(true);
-    });
-    tiles.addTo(map);
-    const timer = window.setTimeout(() => {
-      if (loaded === 0) setOffline(true);
-    }, TILE_GIVE_UP_MS);
+    let disposed = false;
+    let timer = 0;
+    let layer: Leaflet.Layer | null = null;
+
+    if (base === "vector") {
+      void import("@maplibre/maplibre-gl-leaflet")
+        .then(({ maplibreGL }) => {
+          if (disposed) return;
+          const gl = maplibreGL({ style: GEO_VECTOR_STYLE_URL, attributionControl: { customAttribution: GEO_VECTOR_ATTRIBUTION } });
+          gl.addTo(map); // throws when WebGL is unavailable
+          layer = gl;
+          const glMap = gl.getMaplibreMap();
+          let drawn = false;
+          glMap.once("load", () => {
+            drawn = true;
+          });
+          // A broken style or unreachable server shows up as an error before the first draw.
+          glMap.on("error", () => {
+            if (!drawn && !disposed) setBase("raster");
+          });
+          timer = window.setTimeout(() => {
+            if (!drawn && !disposed) setBase("raster");
+          }, VECTOR_GIVE_UP_MS);
+        })
+        .catch(() => {
+          if (!disposed) setBase("raster");
+        });
+    } else {
+      let loaded = 0;
+      let errors = 0;
+      const tiles = L.tileLayer(GEO_RASTER_FALLBACK.url, {
+        attribution: GEO_RASTER_FALLBACK.attribution,
+        maxNativeZoom: GEO_RASTER_FALLBACK.maxNativeZoom,
+        maxZoom: GEO_MAP_MAX_ZOOM,
+        referrerPolicy: GEO_RASTER_FALLBACK.referrerPolicy,
+      });
+      tiles.on("tileload", () => loaded++);
+      tiles.on("tileerror", () => {
+        errors++;
+        if (loaded === 0 && errors >= TILE_GIVE_UP_ERRORS) setOffline(true);
+      });
+      tiles.addTo(map);
+      layer = tiles;
+      timer = window.setTimeout(() => {
+        if (loaded === 0) setOffline(true);
+      }, TILE_GIVE_UP_MS);
+    }
+
     return () => {
+      disposed = true;
       window.clearTimeout(timer);
-      tiles.remove();
+      if (layer) {
+        try {
+          layer.remove();
+        } catch {
+          // a half-initialised GL layer may throw on removal
+        }
+      }
     };
-  }, [ready]);
+  }, [ready, base]);
 
   // Interaction on/off (the guess map locks after submitting).
   useEffect(() => {
@@ -244,6 +293,7 @@ export function WorldMap(props: Props) {
         role={interactive ? "application" : "img"}
         aria-label={ariaLabel}
         data-map="tiles"
+        data-base={base}
       />
       {interactive && (
         <div className="absolute right-2 top-2 z-[1000] flex flex-col gap-1.5">
