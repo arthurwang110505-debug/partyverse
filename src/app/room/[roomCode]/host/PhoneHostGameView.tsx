@@ -5,6 +5,7 @@ import { useRoom } from "@/providers/RoomContext";
 import { RULES_PHASE } from "@/engine/rulesTour";
 import { hostIsPlaying, initialPhoneHostTab, type PhoneHostTab } from "@/lib/hostMode";
 import { PhoneHostChrome } from "@/components/game/PhoneHostChrome";
+import { SessionClockBadge } from "@/components/game/SessionClockBadge";
 import HostGameView from "./HostGameView";
 import PlayGameView from "../play/PlayGameView";
 
@@ -48,6 +49,11 @@ export default function PhoneHostGameView() {
     <PhoneHostChrome tab={activeTab} onTabChange={changeTab}>
       {/* The attribute makes "which half is showing" observable to tests and to
           assistive tech, without inventing a second route. */}
+      {room?.sessionPlan?.budgetMinutes ? (
+        <div className="flex justify-center px-3 pt-2">
+          <SessionClockBadge plan={room.sessionPlan} />
+        </div>
+      ) : null}
       <div data-phone-host-tab={activeTab}>
         {activeTab === "stage" ? <HostGameView /> : <PlayGameView />}
       </div>

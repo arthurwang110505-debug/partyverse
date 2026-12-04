@@ -74,6 +74,11 @@ export interface RoomSessionPlan {
   /** Battle points earned per finished game: gameId -> playerId -> points. */
   gamePoints?: Record<string, Record<string, number>>;
   startedAt: number;
+  /**
+   * Wall-clock start of the time box: when the session's first game started.
+   * Waiting in the lobby for players does not count. Absent until then.
+   */
+  clockStartedAt?: number;
   /** Set once the last entry has been played: the session is over. */
   completedAt?: number;
 }

@@ -6,7 +6,7 @@ import { normalizeSettings } from "@/constants/gameSettings";
 import { getGameEngine } from "@/engine";
 import { connectedParticipantIds, isParticipant, participantIds } from "@/engine/participants";
 import { topScorers } from "@/engine/scoring";
-import { normalizeGameState } from "@/engine/state";
+import { arrayValue, normalizeGameState } from "@/engine/state";
 import { hydrateGameState, splitSecrets } from "@/lib/privateState";
 import { hostIsPlaying, isPhoneHostRoom } from "@/lib/hostMode";
 import { addBattlePoints, battlePointsFor } from "@/lib/battleScoring";
@@ -129,8 +129,13 @@ export function startRoomGame(room: Room, now = Date.now()): Room {
   const current: Room = { ...room, settings: normalizeSettings(room.gameId, room.settings), participantIds: ids };
   const { finishedAt: _finished, privateHost: _ph, private: _pv, ...base } = current;
   const fullState = stamp(null, engine.createGame(current), now);
+  // A time-box session's budget starts counting with its first game.
+  const plan = base.sessionPlan;
+  const sessionPlan =
+    plan && plan.budgetMinutes && !plan.clockStartedAt && !plan.completedAt ? { ...plan, clockStartedAt: now } : plan;
   return publish({
     ...base,
+    ...(sessionPlan ? { sessionPlan } : {}),
     status: "PLAYING",
     startedAt: now,
     lastTickAt: now,
@@ -211,7 +216,9 @@ export function returnRoomToLobby(room: Room, gameId = room.gameId): Room {
     private: _pv,
     ...base
   } = room;
-  const history = Array.isArray(room.gameState.usedPromptIds) ? (room.gameState.usedPromptIds as string[]) : [];
+  // Raw database rooms can lack an empty `gameState` / `players` (RTDB drops empty objects).
+  const usedPromptIds = (room.gameState as State | undefined)?.usedPromptIds;
+  const history = Array.isArray(usedPromptIds) ? (usedPromptIds as string[]) : [];
   return {
     ...base,
     gameId,
@@ -220,7 +227,7 @@ export function returnRoomToLobby(room: Room, gameId = room.gameId): Room {
     settings: normalizeSettings(gameId, gameId === room.gameId ? room.settings : undefined),
     contentHistory: { ...room.contentHistory, ...(history.length ? { [room.gameId]: history.slice(-64) } : {}) },
     players: Object.fromEntries(
-      Object.entries(room.players).map(([id, p]) => [id, { ...p, score: 0, isReady: p.isHost }]),
+      Object.entries(room.players ?? {}).map(([id, p]) => [id, { ...p, score: 0, isReady: p.isHost }]),
     ),
   };
 }
@@ -246,7 +253,7 @@ export function startRoomSession(room: Room, plan: RoomSessionPlan, now = Date.n
   }
   if (plan.entries.some((item) => !getGameEngine(item.gameId))) throw new Error("清單中有找不到的遊戲，請重新抽選");
   const lobby = returnRoomToLobby(room, entry.gameId);
-  const { totalScores: _oldScores, completedAt: _oldCompletion, gamePoints: _oldPoints, scoring: _oldScoring, ...freshPlan } = plan;
+  const { totalScores: _oldScores, completedAt: _oldCompletion, clockStartedAt: _oldClock, gamePoints: _oldPoints, scoring: _oldScoring, ...freshPlan } = plan;
   return {
     ...lobby,
     settings: normalizeSettings(entry.gameId, entry.settings),
@@ -297,8 +304,13 @@ function accumulatedScores(plan: RoomSessionPlan, room: Room): Record<string, nu
  * Returns `null` when there is no active session to advance.
  */
 export function advanceRoomSession(room: Room, now = Date.now()): Room | null {
-  const plan = room.sessionPlan;
-  if (!plan || !plan.entries.length) return null;
+  const stored = room.sessionPlan;
+  if (!stored) return null;
+  // RTDB drops empty arrays: a session that just started has no stored `played`.
+  const plan: RoomSessionPlan = { ...stored, entries: arrayValue(stored.entries) as RoomSessionPlan["entries"],
+    played: arrayValue(stored.played).filter((id): id is string => typeof id === "string"),
+  };
+  if (!plan.entries.length) return null;
   if (plan.mode === "battle" && room.status !== "RESULTS") {
     throw new Error("決戰模式不能跳過遊戲，請先完成目前這一局");
   }
@@ -333,7 +345,7 @@ export function advanceRoomSession(room: Room, now = Date.now()): Room | null {
 /** A manual game switch leaves a running session behind. */
 export function leaveRoomSession(room: Room, gameId: string): Room {
   const plan = room.sessionPlan;
-  if (!plan || plan.entries[0]?.gameId === gameId) return room;
+  if (!plan || (arrayValue(plan.entries) as RoomSessionPlan["entries"])[0]?.gameId === gameId) return room;
   const { sessionPlan: _dropped, ...rest } = room;
   return rest;
 }

@@ -31,6 +31,7 @@ function parseSessionPlan(raw: unknown): RoomSessionPlan | undefined {
     .filter((entry): entry is RoomSessionEntry => entry !== null);
   const budgetMinutes = Number(data.budgetMinutes);
   const startedAt = Number(data.startedAt);
+  const clockStartedAt = Number(data.clockStartedAt);
   const completedAt = Number(data.completedAt);
   const rawScores = data.totalScores;
   const totalScores =
@@ -74,6 +75,7 @@ function parseSessionPlan(raw: unknown): RoomSessionPlan | undefined {
     played: arrayValue(data.played).filter((id): id is string => typeof id === "string"),
     ...(totalScores && Object.keys(totalScores).length ? { totalScores } : {}),
     startedAt: Number.isFinite(startedAt) && startedAt > 0 ? startedAt : Date.now(),
+    ...(Number.isFinite(clockStartedAt) && clockStartedAt > 0 ? { clockStartedAt } : {}),
     ...(Number.isFinite(completedAt) && completedAt > 0 ? { completedAt } : {}),
   };
 }
@@ -165,4 +167,37 @@ export function parseRoom(data: Record<string, unknown> | null, roomCode: string
           ) as Room["private"])
         : undefined,
   };
+}
+
+/**
+ * Repair a raw Realtime Database room inside a transaction, *without* dropping
+ * anything the database holds.
+ *
+ * RTDB deletes empty arrays and objects, so the snapshot a transaction receives
+ * can lack `gameState` (a fresh lobby), `sessionPlan.played` (a session that
+ * just started), `sessionPlan.entries` (a finished session) or per-game
+ * collections. `parseRoom` repairs those too, but it rebuilds the room from a
+ * whitelist (and expires reactions), which is right for rendering and wrong for
+ * a read-modify-write. This keeps every stored field and only fills the holes
+ * that the room logic dereferences.
+ */
+export function normalizeRawRoom(raw: unknown, roomCode: string): Room {
+  const data = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const gameId = typeof data.gameId === "string" ? data.gameId : "";
+  const room: Record<string, unknown> = {
+    ...data,
+    id: (data.id as string) || roomCode,
+    gameId,
+    status: (data.status as Room["status"]) || "LOBBY",
+    settings: normalizeSettings(gameId, (data.settings as Partial<RoomSettings>) ?? {}),
+    players: data.players && typeof data.players === "object" && !Array.isArray(data.players) ? data.players : {},
+    gameState: normalizeGameState(gameId, data.gameState),
+  };
+  if (data.participantIds != null) {
+    room.participantIds = arrayValue(data.participantIds).filter((id): id is string => typeof id === "string");
+  }
+  const sessionPlan = parseSessionPlan(data.sessionPlan);
+  if (sessionPlan) room.sessionPlan = sessionPlan;
+  else delete room.sessionPlan;
+  return room as unknown as Room;
 }

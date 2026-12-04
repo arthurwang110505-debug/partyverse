@@ -4,6 +4,7 @@ import { GAMES } from "@/constants/games";
 import { playModeById } from "@/constants/playModes";
 import { sessionProgress, settingsSummary } from "@/lib/playlist";
 import { cn } from "@/lib/utils";
+import { SessionClockBadge } from "@/components/game/SessionClockBadge";
 
 /**
  * The drawn playlist: what is being played, what is queued, and how far the
@@ -57,10 +58,9 @@ export function SessionPlanPanel({
             </>
           ) : (
             <>
+              <SessionClockBadge plan={plan} className="mr-1" />
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              {progress.finished
-                ? `預估 ${done} 款完成`
-                : `剩下 ${remainingMinutes} 分 / 上限 ${plan.budgetMinutes ?? 0} 分`}
+              {progress.finished ? `已完成 ${done} 款` : `清單約 ${remainingMinutes} 分`}
             </>
           )}
         </p>

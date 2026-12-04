@@ -5,6 +5,8 @@ import { RULES_PHASE } from "@/engine/rulesTour";
 import { useRoom } from "@/providers/RoomContext";
 import { HostShell } from "@/components/game/HostShell";
 import { RulesTour } from "@/components/game/RulesTour";
+import { SessionClockBadge } from "@/components/game/SessionClockBadge";
+import { isPhoneHostRoom } from "@/lib/hostMode";
 import HostBombCountdown from "./views/HostBombCountdown";
 import HostWerewolf from "./views/HostWerewolf";
 import HostChristmasGift from "./views/HostChristmasGift";
@@ -49,15 +51,23 @@ const VIEWS: Record<string, ComponentType> = {
 export default function HostGameView() {
   const { room } = useRoom();
   if (!room) return null;
-  if ((room.gameState as { phase?: string } | undefined)?.phase === RULES_PHASE) {
-    return <RulesTour variant="host" />;
-  }
   const View = VIEWS[room.gameId];
-  return View ? (
-    <View />
-  ) : (
-    <HostShell>
-      <p role="alert">找不到這個遊戲，請回大廳重新選擇。</p>
-    </HostShell>
+  const body =
+    (room.gameState as { phase?: string } | undefined)?.phase === RULES_PHASE ? (
+      <RulesTour variant="host" />
+    ) : View ? (
+      <View />
+    ) : (
+      <HostShell>
+        <p role="alert">找不到這個遊戲，請回大廳重新選擇。</p>
+      </HostShell>
+    );
+  return (
+    <>
+      {body}
+      {/* Random time box: keep the session countdown on the stage during play.
+          Phone-host rooms show it inline instead (their bottom edge is the tab dock). */}
+      {!isPhoneHostRoom(room) && <SessionClockBadge plan={room.sessionPlan} floating />}
+    </>
   );
 }
