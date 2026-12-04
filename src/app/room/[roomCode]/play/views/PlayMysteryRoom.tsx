@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useToast } from "@/providers/ToastProvider";
 import { useGameViewState } from "@/hooks/useGameViewState";
-import { maskCode, MAX_HINTS, type MysteryGameState } from "@/engine/mysteryRoom";
+import { HINT_TIME_PENALTY, MAX_HINTS, WRONG_CODE_PENALTY, maskCode, type MysteryGameState } from "@/engine/mysteryRoom";
 import { Button } from "@/components/ui/Button";
 import { PlayShell } from "@/components/game/PlayShell";
 import { vibrate, sfx } from "@/lib/sound";
@@ -45,6 +45,8 @@ export default function PlayMysteryRoom() {
 
   const myClue = state.myClue ?? state.playerClues?.[player.id];
   const hintsLeft = MAX_HINTS - (state.hintsUsed ?? 0);
+  // Hints cost time; the phone holds no code, so check the clock and count here.
+  const hintAffordable = hintsLeft > 0 && (state.hintRevealed ?? 0) < 4 && state.timeLeft > HINT_TIME_PENALTY;
   const revealed =
     (state as { displayCode?: string }).displayCode ??
     (typeof state.correctCode === "string"
@@ -86,7 +88,7 @@ export default function PlayMysteryRoom() {
   };
 
   const handleHint = async () => {
-    if (hintsLeft <= 0) return;
+    if (!hintAffordable) return;
     setHintPending(true);
     vibrate(25);
     try {
@@ -162,7 +164,7 @@ export default function PlayMysteryRoom() {
             </div>
             {wrong && (
               <p className="text-xs font-bold text-red-400" role="status">
-                ❌ 密碼錯誤！扣 3 秒，再想想大家的線索
+                ❌ 密碼錯誤！扣 {WRONG_CODE_PENALTY} 秒，再想想大家的線索
               </p>
             )}
 
@@ -219,11 +221,12 @@ export default function PlayMysteryRoom() {
                 variant="ghost"
                 size="lg"
                 className="border-amber-400/40 text-amber-300"
-                disabled={hintsLeft <= 0}
+                disabled={!hintAffordable}
                 loading={hintPending}
                 onClick={() => void handleHint()}
               >
-                <Lightbulb className="h-4 w-4 mr-1.5" /> 提示（-{10}秒）
+                <Lightbulb className="h-4 w-4 mr-1.5" />
+                {hintsLeft > 0 && state.timeLeft <= HINT_TIME_PENALTY ? "時間不夠換提示" : `提示（-${HINT_TIME_PENALTY}秒）`}
               </Button>
             </div>
           </div>

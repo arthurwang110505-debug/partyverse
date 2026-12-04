@@ -84,6 +84,25 @@ function stillPlaying(state: SimonGameState, room: Room<SimonGameState>): string
   );
 }
 
+/**
+ * Move on as soon as every *online* player still in the round has finished
+ * this level (or nobody online is left). An offline player is never waited
+ * for: if they had not finished, they miss the level and are out.
+ */
+function settleLevel(state: SimonGameState, room: Room<SimonGameState>): SimonGameState {
+  const playing = stillPlaying(state, room);
+  const done = (id: string) => (state.playerProgress[id] ?? 0) >= state.level;
+  const online = playing.filter((id) => room.players[id]?.isConnected !== false);
+  if (!online.every(done)) return state;
+  const missed = playing.filter((id) => !done(id));
+  const out = missed.length ? [...state.outThisRound, ...missed] : state.outThisRound;
+  const settled = { ...state, outThisRound: out };
+  if (state.level >= MAX_LEVEL || stillPlaying(settled, room).length === 0) {
+    return endRound(settled, out, state.maxedOut);
+  }
+  return nextLevel(settled, state.lastLevelUpId);
+}
+
 export const SimonSaysEngine: GameEngine<SimonGameState> = {
   createGame(room) {
     const rounds = room.settings?.rounds ?? 3;
@@ -128,30 +147,19 @@ export const SimonSaysEngine: GameEngine<SimonGameState> = {
     const seq = simonSequence(state.seqSeed, state.level);
     const correct = taps.length === seq.length && taps.every((q, i) => q === seq[i]);
 
-    if (!correct) {
-      const out = [...state.outThisRound, playerId];
-      const remaining = stillPlaying({ ...state, outThisRound: out }, room);
-      if (remaining.length === 0) return endRound(state, out, state.maxedOut);
-      // Everyone left has already finished this level → advance.
-      if (remaining.every((id) => (state.playerProgress[id] ?? 0) >= state.level)) {
-        return nextLevel({ ...state, outThisRound: out }, state.lastLevelUpId);
-      }
-      return { ...state, outThisRound: out };
-    }
+    if (!correct) return settleLevel({ ...state, outThisRound: [...state.outThisRound, playerId] }, room);
 
     // Completed the current level.
     const scores = { ...state.currentScores, [playerId]: (state.currentScores[playerId] ?? 0) + state.level };
     const progress = { ...state.playerProgress, [playerId]: state.level };
     if (state.level >= MAX_LEVEL) {
       const maxed = [...state.maxedOut, playerId];
-      const done = { ...state, currentScores: scores, playerProgress: progress, maxedOut: maxed, maxLevelReached: state.level };
-      const others = stillPlaying(done, room);
-      if (others.every((id) => (progress[id] ?? 0) >= state.level)) return endRound(done, state.outThisRound, maxed);
-      return done;
+      return settleLevel(
+        { ...state, currentScores: scores, playerProgress: progress, maxedOut: maxed, maxLevelReached: state.level },
+        room,
+      );
     }
-    const updated = { ...state, playerProgress: progress, currentScores: scores, lastLevelUpId: playerId };
-    const allDone = stillPlaying(updated, room).every((id) => (progress[id] ?? 0) >= state.level);
-    return allDone ? nextLevel(updated, playerId) : updated;
+    return settleLevel({ ...state, playerProgress: progress, currentScores: scores, lastLevelUpId: playerId }, room);
   },
 
   updateGameState(room) {
@@ -168,6 +176,9 @@ export const SimonSaysEngine: GameEngine<SimonGameState> = {
     }
 
     if (state.phase === "repeat") {
+      // Someone went offline and everyone still online is already done.
+      const settled = settleLevel(state, room);
+      if (settled !== state) return settled;
       if (state.timeLeft > 1) return { ...state, timeLeft: state.timeLeft - 1 };
       // Time is up: everyone still mid-sequence misses.
       const late = stillPlaying(state, room).filter((id) => (state.playerProgress[id] ?? 0) < state.level);

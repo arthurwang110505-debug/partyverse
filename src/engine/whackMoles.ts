@@ -12,6 +12,10 @@ export interface MoleSpawn {
   endAt: number;
   /** Who whacked it. RTDB drops empty values, so "not hit" is simply absent. */
   hitBy?: string | null;
+  /** When (server-clock ms) the winning tap was made; an earlier tap that arrives later takes the mole. */
+  hitAt?: number;
+  /** Combo bonus the hit earned, so it can be taken back if the mole is taken. */
+  hitBonus?: number;
 }
 
 /** Tolerate taps that land a moment early/late (network + human reaction). */
@@ -103,6 +107,36 @@ export function generateSpawns(now: number, round: number, duration: number): Mo
   return spawns;
 }
 
+/** An earlier tap reached the room after a later one: move the hit (and its points) to the earlier tapper. */
+function stealMole(state: MolesGameState, spawn: MoleSpawn, playerId: string, at: number): MolesGameState {
+  const loser = spawn.hitBy as string;
+  const lost = 1 + (spawn.hitBonus ?? 0);
+  const streak = (state.streaks[playerId] ?? 0) + 1;
+  const bonus = streak % COMBO_SIZE === 0 ? COMBO_BONUS : 0;
+  const scores = {
+    ...state.currentScores,
+    [loser]: Math.max(0, (state.currentScores[loser] ?? 0) - lost),
+  };
+  scores[playerId] = (scores[playerId] ?? 0) + 1 + bonus;
+  return {
+    ...state,
+    spawns: state.spawns.map((s) => (s === spawn ? { ...s, hitBy: playerId, hitAt: at, hitBonus: bonus } : s)),
+    hits: {
+      ...state.hits,
+      [loser]: Math.max(0, (state.hits[loser] ?? 0) - 1),
+      [playerId]: (state.hits[playerId] ?? 0) + 1,
+    },
+    totalHits: {
+      ...state.totalHits,
+      [loser]: Math.max(0, (state.totalHits[loser] ?? 0) - 1),
+      [playerId]: (state.totalHits[playerId] ?? 0) + 1,
+    },
+    streaks: { ...state.streaks, [loser]: Math.max(0, (state.streaks[loser] ?? 0) - 1), [playerId]: streak },
+    currentScores: scores,
+    lastHitPlayerId: playerId,
+  };
+}
+
 export const WhackMolesEngine: GameEngine<MolesGameState> = {
   createGame(room) {
     const rounds = room.settings?.rounds ?? 3;
@@ -151,6 +185,13 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
     const hinted = typeof act.spawn === "number" ? spawns[act.spawn] : undefined;
     const spawn = inWindow(hinted) ? hinted : spawns.find(inWindow);
     if (!spawn) {
+      // Two players went for the same mole: whoever *tapped* first gets it,
+      // not whoever's write happened to reach the room first.
+      const contested = [hinted, ...spawns].find(
+        (s): s is MoleSpawn =>
+          nearNow(s) && Boolean(s!.hitBy) && s!.hitBy !== playerId && typeof s!.hitAt === "number" && now < s!.hitAt,
+      );
+      if (contested) return stealMole(state, contested, playerId, now);
       // A second tap on the mole you just whacked (double tap, or the phone had
       // not seen your hit land yet) is not whacking air.
       if (spawns.some((s) => nearNow(s) && s.hitBy === playerId)) return state;
@@ -177,7 +218,7 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
     const bonus = streak % COMBO_SIZE === 0 ? COMBO_BONUS : 0;
     return {
       ...state,
-      spawns: spawns.map((s) => (s === spawn ? { ...s, hitBy: playerId } : s)),
+      spawns: spawns.map((s) => (s === spawn ? { ...s, hitBy: playerId, hitAt: now, hitBonus: bonus } : s)),
       hits: { ...state.hits, [playerId]: (state.hits[playerId] ?? 0) + 1 },
       totalHits: { ...state.totalHits, [playerId]: (state.totalHits[playerId] ?? 0) + 1 },
       streaks: { ...state.streaks, [playerId]: streak },

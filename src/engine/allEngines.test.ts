@@ -172,10 +172,11 @@ describe("Who Is Undercover Engine", () => {
     state.phase = "voting";
     room.gameState = state;
 
-    // All vote for undercover
+    // Everyone accuses the undercover (who cannot vote for themselves).
     let next = state;
     for (const id of Object.keys(room.players)) {
-      next = WhoIsUndercoverEngine.handlePlayerAction(room, id, { type: "vote", targetPlayerId: undercoverId });
+      const target = id === undercoverId ? civilianIds[0] : undercoverId;
+      next = WhoIsUndercoverEngine.handlePlayerAction(room, id, { type: "vote", targetPlayerId: target });
       room.gameState = next;
     }
 

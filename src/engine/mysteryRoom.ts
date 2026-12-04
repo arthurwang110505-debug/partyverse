@@ -87,7 +87,67 @@ export const MYSTERY_CASES: MysteryCase[] = [
       { id: "c4", title: "緊急應變信標", content: "密碼第四位比第三位多 1，而且是最小的能被 4 整除的正整數。" },
     ],
   },
+  {
+    id: "museum",
+    title: "美術館閉館後的名畫失竊案",
+    background:
+      "閉館鈴響後，鎮館名畫連同畫框一起消失！保全室的保險箱裡有監視器備份，但密碼被館長拆成四段交給值班人員。",
+    correctCode: "2815",
+    clues: [
+      { id: "c1", title: "館長的便條", content: "密碼第一位比第四位小 3。" },
+      { id: "c2", title: "雕像底座刻字", content: "密碼第四位等於大廳那尊「掌心向前的手」雕像伸出的手指數。" },
+      { id: "c3", title: "修復室筆記", content: "密碼第二位是第一位的立方。" },
+      { id: "c4", title: "警報器說明書", content: "密碼第三位是唯一一個「任何數乘上它都不會改變」的數字。" },
+    ],
+  },
+  {
+    id: "train",
+    title: "午夜列車的上鎖車廂",
+    background:
+      "末班夜車駛進山洞時燈光全滅，再亮起時貴賓車廂的門已經上鎖。列車長把解鎖碼抄在四張車票背面，分給了四位乘客。",
+    correctCode: "9306",
+    clues: [
+      { id: "c1", title: "車票背面 A", content: "密碼第一位是第二位的平方。" },
+      { id: "c2", title: "車票背面 B", content: "密碼第二位等於車廂警示標誌（三角形）的邊數。" },
+      { id: "c3", title: "車票背面 C", content: "密碼第三位是「任何數乘上它，結果都會變成它」的那個數字。" },
+      { id: "c4", title: "車票背面 D", content: "密碼第四位是第一位減去第二位。" },
+    ],
+  },
+  {
+    id: "temple",
+    title: "廟口夜市的神秘籤筒",
+    background:
+      "夜市廟口的百年籤筒被鎖進鐵箱，廟公說只有齊心協力的人才能打開。四支籤詩分別藏著一段提示——快把籤詩唸給大家聽！",
+    correctCode: "4173",
+    clues: [
+      { id: "c1", title: "上上籤", content: "密碼第一位等於一年有幾個季節。" },
+      { id: "c2", title: "中籤", content: "密碼第二位是第一位減去第四位。" },
+      { id: "c3", title: "下籤", content: "密碼第三位等於一個星期有幾天。" },
+      { id: "c4", title: "籤筒底部刻字", content: "密碼第四位是第三位減去第一位。" },
+    ],
+  },
 ];
+
+/**
+ * Draw a case the room has not played yet; once every case has been played,
+ * start a fresh cycle (never repeating the case that was just played).
+ * Returns the case and the play history to carry into the next game.
+ */
+export function chooseMysteryCase(
+  history: readonly string[] = [],
+  rand: () => number = Math.random,
+): { caseData: MysteryCase; used: string[] } {
+  const known = history.filter((id) => MYSTERY_CASES.some((c) => c.id === id));
+  let pool = MYSTERY_CASES.filter((c) => !known.includes(c.id));
+  let used = known;
+  if (!pool.length) {
+    const last = known[known.length - 1];
+    pool = MYSTERY_CASES.filter((c) => c.id !== last);
+    used = [];
+  }
+  const caseData = pool[Math.floor(rand() * pool.length)] ?? MYSTERY_CASES[0];
+  return { caseData, used: [...used, caseData.id] };
+}
 
 export const MAX_HINTS = 3;
 export const HINT_TIME_PENALTY = 10;
@@ -114,6 +174,8 @@ export interface MysteryGameState {
   wrongAttempts: number;
   /** Last wrong attempt, so phones can shake and buzz. */
   wrongFlash: { code: string; at: number } | null;
+  /** Cases this room has played, carried across rematches so cases do not repeat. */
+  usedPromptIds: string[];
   winnerId: string | null;
   currentScores: Record<string, number>;
 }
@@ -146,6 +208,15 @@ function distributeClues(players: Room["players"], caseData: MysteryCase): Recor
   return result;
 }
 
+/** A hint costs time, so it is only on offer while the clock can pay for it. */
+export function canAffordHint(state: Pick<MysteryGameState, "hintsUsed" | "hintRevealed" | "timeLeft" | "correctCode">): boolean {
+  return (
+    (state.hintsUsed ?? 0) < MAX_HINTS &&
+    (state.hintRevealed ?? 0) < (state.correctCode?.length ?? 4) &&
+    state.timeLeft > HINT_TIME_PENALTY
+  );
+}
+
 export function maskCode(code: string, revealed: number): string {
   const digits = Array.from(code);
   return digits
@@ -155,7 +226,7 @@ export function maskCode(code: string, revealed: number): string {
 
 export const MysteryRoomEngine: GameEngine<MysteryGameState> = {
   createGame(room) {
-    const caseData = MYSTERY_CASES[Math.floor(Math.random() * MYSTERY_CASES.length)] ?? MYSTERY_CASES[0];
+    const { caseData, used } = chooseMysteryCase(room.contentHistory?.[MYSTERY_GAME_ID] ?? []);
     const clueMap = distributeClues(room.players, caseData);
     return {
       phase: "investigation",
@@ -173,6 +244,7 @@ export const MysteryRoomEngine: GameEngine<MysteryGameState> = {
       hintsUsed: 0,
       wrongAttempts: 0,
       wrongFlash: null,
+      usedPromptIds: used,
       winnerId: null,
       currentScores: initialScores(room.players),
     };
@@ -188,13 +260,13 @@ export const MysteryRoomEngine: GameEngine<MysteryGameState> = {
 
     const act = action as MysteryAction;
     if (act?.type === "requestHint") {
-      if (state.hintsUsed >= MAX_HINTS || state.hintRevealed >= state.correctCode.length) return state;
+      if (!canAffordHint(state)) return state;
       // Public digit so phones can render the mask without holding the full code.
       return {
         ...state,
         hintRevealed: state.hintRevealed + 1,
         hintsUsed: state.hintsUsed + 1,
-        timeLeft: Math.max(5, state.timeLeft - HINT_TIME_PENALTY),
+        timeLeft: state.timeLeft - HINT_TIME_PENALTY,
       };
     }
 
@@ -232,7 +304,8 @@ export const MysteryRoomEngine: GameEngine<MysteryGameState> = {
       ...state,
       submittedCode: clean,
       wrongAttempts: state.wrongAttempts + 1,
-      timeLeft: Math.max(3, state.timeLeft - WRONG_CODE_PENALTY),
+      // A penalty only ever takes time away (never below the last second).
+      timeLeft: Math.min(state.timeLeft, Math.max(1, state.timeLeft - WRONG_CODE_PENALTY)),
       wrongFlash: { code: clean, at: Date.now() },
     };
   },

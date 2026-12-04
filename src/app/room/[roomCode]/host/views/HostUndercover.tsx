@@ -5,7 +5,7 @@ import { engineRoom } from "@/engine/participants";
 import { useEffect } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useGameViewState } from "@/hooks/useGameViewState";
-import type { UndercoverGameState } from "@/engine/whoIsUndercover";
+import { RUNOFF_SECONDS, VOTE_SECONDS, type UndercoverGameState } from "@/engine/whoIsUndercover";
 import { HostGameControls } from "@/components/game/HostGameControls";
 import { HostShell } from "@/components/game/HostShell";
 import { PlayerChip } from "@/components/game/PlayerChip";
@@ -35,6 +35,9 @@ export default function HostUndercover() {
   const timed = state.phase === "viewing_words" || state.phase === "discussion" || state.phase === "voting";
 
   const livingPlayerIds = Object.keys(players).filter((id) => !state.eliminatedPlayerIds.includes(id));
+  const voterCount = livingPlayerIds.filter((id) => players[id]?.isConnected !== false).length;
+  const runoffIds = state.runoffIds ?? [];
+  const isRunoff = state.phase === "voting" && runoffIds.length > 0;
   const voteCount = Object.keys(state.votes).length;
 
   return (
@@ -49,7 +52,8 @@ export default function HostUndercover() {
           <h1 className="px-4 text-3xl font-black text-white md:text-5xl">
             {state.phase === "viewing_words" && "請全體玩家查看各自手機上的秘密詞！"}
             {state.phase === "discussion" && "🗣️ 自由發言與辯論時間"}
-            {state.phase === "voting" && "🗳️ 投票處決時間！誰是臥底？"}
+            {state.phase === "voting" && !isRunoff && "🗳️ 投票處決時間！誰是臥底？"}
+            {isRunoff && "⚖️ 平票！重新投票"}
             {state.phase === "eliminated" && "⚖️ 處決揭曉！"}
             {state.phase === "result" && "🏆 勝負揭曉！"}
           </h1>
@@ -65,7 +69,9 @@ export default function HostUndercover() {
                     ? 10
                     : state.phase === "discussion"
                       ? Math.max(30, room?.settings?.timer ?? 45)
-                      : 20
+                      : isRunoff
+                        ? RUNOFF_SECONDS
+                        : VOTE_SECONDS
                 }
                 endLabel="時間到"
               />
@@ -73,17 +79,22 @@ export default function HostUndercover() {
 
             {state.phase === "voting" ? (
               <div className="mx-auto max-w-md">
+                {isRunoff && (
+                  <p className="mb-4 text-lg text-amber-200">
+                    只能在 {runoffIds.map((id) => players[id]?.nickname ?? "玩家").join("、")} 之間重投，再平票就抽籤
+                  </p>
+                )}
                 <div className="mb-2 flex items-center justify-between text-sm font-semibold text-purple-300">
                   <span>投票進度</span>
                   <span>
-                    {voteCount} / {livingPlayerIds.length} 票
+                    {voteCount} / {voterCount} 票
                   </span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300"
                     style={{
-                      width: `${Math.min(100, (voteCount / Math.max(1, livingPlayerIds.length)) * 100)}%`,
+                      width: `${Math.min(100, (voteCount / Math.max(1, voterCount)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -106,6 +117,9 @@ export default function HostUndercover() {
             <h2 className="mb-2 text-2xl font-black text-red-400">
               {players[state.lastVotedOutId]?.nickname} 被處決出局！
             </h2>
+            {state.lastOutBy === "draw" && (
+              <p className="mb-1 text-sm text-amber-200">重投還是平票，系統從平票的人裡抽出一位</p>
+            )}
             <p className="text-sm text-white/70">遊戲尚未結束，倖存平民與臥底繼續對決…</p>
           </div>
         )}

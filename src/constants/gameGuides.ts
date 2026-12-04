@@ -34,7 +34,7 @@ export const GAME_GUIDES: Record<string, GameGuide> = {
   whoisundercoveragent: {
     goal: "平民找出臥底；臥底隱藏身分撐到最後。",
     controls: "私下看手機詞彙，輪流口頭描述但別直接說出詞。討論後在手機投票。",
-    scoring: "依陣營勝負結算：平民勝利各 +20；臥底勝利 +50。平票不淘汰。",
+    scoring: "依陣營勝負結算：平民勝利各 +20；臥底勝利 +50。平票時只在平票的人之間重投一次，再平票就抽籤淘汰一位。",
   },
   song3seconds: {
     goal: "從逐步揭露的歌詞猜出歌名。",

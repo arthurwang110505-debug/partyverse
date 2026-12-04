@@ -29,7 +29,7 @@ describe("whoisundercoveragent: tie and offline rules", () => {
   // display-only seat so "everyone voted" never waits on the TV.
   const engine = getGameEngine("whoisundercoveragent")!;
 
-  it("a tied vote eliminates nobody instead of picking an arbitrary victim", () => {
+  it("a tied vote eliminates nobody yet: the tied players face a runoff", () => {
     const room = testRoom("whoisundercoveragent", 4) as unknown as Room<UndercoverGameState>;
     const state = engine.createGame(room);
     room.gameState = { ...state, phase: "voting", votes: {} };
@@ -43,9 +43,10 @@ describe("whoisundercoveragent: tie and offline rules", () => {
     room.gameState = next;
     next = engine.handlePlayerAction(room, "p4", { type: "vote", targetPlayerId: "p3" });
 
-    expect(next.phase).toBe("eliminated");
+    expect(next.phase).toBe("voting");
     expect(next.lastVotedOutId).toBeNull();
     expect(next.eliminatedPlayerIds).toEqual([]);
+    expect([...next.runoffIds].sort()).toEqual(["p2", "p3"]);
   });
 
   it("forces an end when the only connected seat left is the spy", () => {
@@ -93,8 +94,8 @@ describe("whoisundercoveragent: tie and offline rules", () => {
 });
 
 describe("mysteryroom: cases, hints and wrong codes", () => {
-  it("ships five solvable cases and picks one at random", () => {
-    expect(MYSTERY_CASES).toHaveLength(5);
+  it("ships eight solvable cases and picks one at random", () => {
+    expect(MYSTERY_CASES).toHaveLength(8);
     const ids = new Set<string>();
     for (let i = 0; i < 40; i++) {
       const room = testRoom("mysteryroom", 4) as unknown as Room<MysteryGameState>;
@@ -107,7 +108,7 @@ describe("mysteryroom: cases, hints and wrong codes", () => {
         if (id !== "tv") expect(state.playerClues[id]).toBeDefined();
       }
     }
-    // With 5 cases and 40 runs, effectively always more than one case shows up.
+    // With 8 cases and 40 runs, effectively always more than one case shows up.
     expect(ids.size).toBeGreaterThan(1);
   });
 
