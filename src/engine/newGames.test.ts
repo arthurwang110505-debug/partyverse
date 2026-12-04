@@ -287,12 +287,13 @@ describe("followme: commands and taps", () => {
     const { room, state } = playing<SimonGameState & Record<string, unknown>>(FOLLOW_GAME_ID);
     expect(state.phase).toBe("command");
     expect(FOLLOW_ACTIONS).toHaveLength(4);
-    // Ramp: base timer 4 → shrinks toward the 2s floor every 5 commands.
-    expect(commandSeconds(4, 1)).toBe(4);
-    expect(commandSeconds(4, 5)).toBe(4);
-    expect(commandSeconds(4, 6)).toBe(3);
-    expect(commandSeconds(4, 11)).toBe(2);
-    expect(commandSeconds(9, 1)).toBe(6); // clamped above 6s
+    // Ramp: base timer 5 → shrinks toward the 3s floor (a spin needs time) every 6 commands.
+    expect(commandSeconds(5, 1)).toBe(5);
+    expect(commandSeconds(5, 6)).toBe(5);
+    expect(commandSeconds(5, 7)).toBe(4);
+    expect(commandSeconds(5, 13)).toBe(3);
+    expect(commandSeconds(5, 30)).toBe(3);
+    expect(commandSeconds(20, 1)).toBe(8); // clamped above 8s
     expect(room.gameState.totalRounds).toBeGreaterThan(0);
   });
 

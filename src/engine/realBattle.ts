@@ -1,4 +1,6 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
+import { serverNow, tapTime } from "./clock";
+import { participantIds } from "./participants";
 
 export const BATTLE_GAME_ID = "realbattle";
 
@@ -10,14 +12,28 @@ export interface ArenaItem {
   points: number;
 }
 
-/** Two characters closer than this get a body-check knockback. */
+/** Arena units (% of the side) a character covers per second at full tilt. */
+export const MOVE_SPEED = 32;
+/** Characters stay inside this band so they never sit half off the arena. */
+export const ARENA_MIN = 5;
+export const ARENA_MAX = 95;
+/** Touching an item within this distance picks it up. */
+export const PICKUP_RADIUS = 7;
+/** Two characters closer than this collide; the faster one knocks the other back. */
 export const BUMP_DISTANCE = 6;
-export const BUMP_KNOCKBACK = 3;
+export const BUMP_KNOCKBACK = 7;
+/** Simulation resolution: fine enough that nothing is skipped at full speed. */
+const SIM_STEP_MS = 50;
+/** Never simulate more than this in one go (a host that slept for minutes). */
+const MAX_SIM_MS = 120_000;
 
 export interface PlayerPosition {
-  x: number; // 0-100%
-  y: number; // 0-100%
+  x: number; // 0-100%, exact at `settledAt`
+  y: number; // 0-100%, exact at `settledAt`
   score: number;
+  /** Current heading, each -1..1 (|d| ≤ 1). Absent = standing still. */
+  dx?: number;
+  dy?: number;
 }
 
 export type BattlePhase = "countdown" | "battle" | "result";
@@ -27,24 +43,51 @@ export interface BattleGameState {
   currentRound: number;
   timeLeft: number;
   positions: Record<string, PlayerPosition>;
+  /** Server-clock ms at which `positions` are exact; screens extrapolate from here. */
+  settledAt: number;
   items: ArenaItem[];
   currentScores: Record<string, number>;
   winnerId: string | null;
 }
 
-export interface MoveAction {
-  type: "move";
-  dx: number; // -1 to 1
-  dy: number; // -1 to 1
-  /** Optional batch of held taps (1–4). Cuts RTDB writes under press-and-hold. */
-  steps?: number;
+/** Point the character in a direction (tilt or joystick). It keeps moving until the next steer. */
+export interface SteerAction {
+  type: "steer";
+  dx: number;
+  dy: number;
+  /** Server-clock ms of the tilt (see `tapTime`). */
+  at?: number;
 }
 
-export type BattleAction = MoveAction;
+export type BattleAction = SteerAction;
 
-function initialPositions(players: Room["players"]): Record<string, PlayerPosition> {
+const clampArena = (v: number) => Math.max(ARENA_MIN, Math.min(ARENA_MAX, v));
+
+/** Normalize a heading: finite, length ≤ 1, rounded so tiny jitters do not count as changes. */
+export function normalizeHeading(dx: unknown, dy: unknown): { dx: number; dy: number } | null {
+  if (typeof dx !== "number" || typeof dy !== "number" || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  const len = Math.hypot(dx, dy);
+  const k = len > 1 ? 1 / len : 1;
+  const round = (v: number) => Math.round(v * k * 100) / 100 || 0;
+  return { dx: round(dx), dy: round(dy) };
+}
+
+/** Where a character is at `now`, ignoring collisions (what screens draw between updates). */
+export function projectPosition(
+  pos: PlayerPosition,
+  settledAt: number,
+  now: number,
+  moving = true,
+): { x: number; y: number } {
+  const secs = moving ? Math.max(0, Math.min(MAX_SIM_MS, now - settledAt)) / 1000 : 0;
+  return {
+    x: clampArena(pos.x + (pos.dx ?? 0) * MOVE_SPEED * secs),
+    y: clampArena(pos.y + (pos.dy ?? 0) * MOVE_SPEED * secs),
+  };
+}
+
+function initialPositions(pIds: string[]): Record<string, PlayerPosition> {
   const positions: Record<string, PlayerPosition> = {};
-  const pIds = Object.keys(players);
   pIds.forEach((id, idx) => {
     const angle = (idx / pIds.length) * 2 * Math.PI;
     positions[id] = {
@@ -58,11 +101,12 @@ function initialPositions(players: Room["players"]): Record<string, PlayerPositi
 
 function spawnItems(): ArenaItem[] {
   const items: ArenaItem[] = [];
+  const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   for (let i = 0; i < 8; i++) {
     items.push({
-      id: `item_${i}_${Date.now()}`,
-      x: 15 + Math.random() * 70,
-      y: 15 + Math.random() * 70,
+      id: `item_${i}_${stamp}`,
+      x: 12 + Math.random() * 76,
+      y: 12 + Math.random() * 76,
       type: i % 3 === 0 ? "star" : "coin",
       points: i % 3 === 0 ? 5 : 2,
     });
@@ -70,17 +114,95 @@ function spawnItems(): ArenaItem[] {
   return items;
 }
 
+/**
+ * Advance the arena to `until`: move everyone along their heading in small
+ * steps, resolve body checks, and hand each item to whoever reaches it first.
+ * Every device that runs an action replays the same physics, and screens draw
+ * the same straight-line motion in between, so movement looks continuous.
+ */
+export function settleArena(state: BattleGameState, room: Room<BattleGameState>, until: number): BattleGameState {
+  if (state.phase !== "battle") return state;
+  const from = typeof state.settledAt === "number" && Number.isFinite(state.settledAt) ? state.settledAt : until;
+  if (until <= from) return state;
+  const ids = Object.keys(state.positions).sort();
+  const online = (id: string) => room.players[id]?.isConnected !== false;
+  const positions: Record<string, PlayerPosition> = {};
+  for (const id of ids) positions[id] = { ...state.positions[id] };
+  let items = [...state.items];
+  const scores = { ...state.currentScores };
+
+  let t = Math.max(from, until - MAX_SIM_MS);
+  while (t < until) {
+    const dt = Math.min(SIM_STEP_MS, until - t);
+    t += dt;
+    const step = (MOVE_SPEED * dt) / 1000;
+    for (const id of ids) {
+      const p = positions[id];
+      // A phone that dropped out stops steering instead of drifting forever.
+      if (!online(id) || (!p.dx && !p.dy)) continue;
+      p.x = clampArena(p.x + (p.dx ?? 0) * step);
+      p.y = clampArena(p.y + (p.dy ?? 0) * step);
+    }
+    // Body checks: the faster character rams the slower one out of the way.
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = positions[ids[i]];
+        const b = positions[ids[j]];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist >= BUMP_DISTANCE) continue;
+        const angle = dist === 0 ? ((i + j) * 2.39996) % (Math.PI * 2) : Math.atan2(b.y - a.y, b.x - a.x);
+        const speedA = online(ids[i]) ? Math.hypot(a.dx ?? 0, a.dy ?? 0) : 0;
+        const speedB = online(ids[j]) ? Math.hypot(b.dx ?? 0, b.dy ?? 0) : 0;
+        const pushB = Math.abs(speedA - speedB) < 0.05 ? BUMP_KNOCKBACK / 2 : speedA > speedB ? BUMP_KNOCKBACK : 0;
+        const pushA = Math.abs(speedA - speedB) < 0.05 ? BUMP_KNOCKBACK / 2 : speedB > speedA ? BUMP_KNOCKBACK : 0;
+        b.x = clampArena(b.x + Math.cos(angle) * pushB);
+        b.y = clampArena(b.y + Math.sin(angle) * pushB);
+        a.x = clampArena(a.x - Math.cos(angle) * pushA);
+        a.y = clampArena(a.y - Math.sin(angle) * pushA);
+      }
+    }
+    // Pickups: an item goes to the nearest character touching it.
+    let picked = false;
+    items = items.filter((item) => {
+      let best: string | null = null;
+      let bestDist = PICKUP_RADIUS;
+      for (const id of ids) {
+        const d = Math.hypot(positions[id].x - item.x, positions[id].y - item.y);
+        if (d < bestDist) {
+          best = id;
+          bestDist = d;
+        }
+      }
+      if (!best) return true;
+      scores[best] = (scores[best] ?? 0) + item.points;
+      positions[best].score = scores[best];
+      picked = true;
+      return false;
+    });
+    if (picked && items.length < 3) items = [...items, ...spawnItems()];
+  }
+  for (const id of ids) {
+    const p = positions[id];
+    p.x = Math.round(p.x * 100) / 100;
+    p.y = Math.round(p.y * 100) / 100;
+  }
+  return { ...state, positions, items, currentScores: scores, settledAt: until };
+}
+
 export const RealBattleEngine: GameEngine<BattleGameState> = {
   createGame(room) {
-    const pos = initialPositions(room.players);
+    // Only people holding a controller get a character (not the TV host).
+    const ids = participantIds(room);
+    const pos = initialPositions(ids);
     const scores: Record<string, number> = {};
-    for (const id of Object.keys(room.players)) scores[id] = 0;
+    for (const id of ids) scores[id] = 0;
 
     return {
       phase: "countdown",
       currentRound: 1,
       timeLeft: 3, // 3s countdown
       positions: pos,
+      settledAt: 0,
       items: spawnItems(),
       currentScores: scores,
       winnerId: null,
@@ -94,77 +216,17 @@ export const RealBattleEngine: GameEngine<BattleGameState> = {
   handlePlayerAction(room, playerId, action) {
     const state = room.gameState;
     if (!state || state.phase !== "battle") return state;
-
-    const act = action as MoveAction;
-    if (
-      act?.type !== "move" ||
-      typeof act.dx !== "number" ||
-      typeof act.dy !== "number" ||
-      !Number.isFinite(act.dx) ||
-      !Number.isFinite(act.dy) ||
-      Math.abs(act.dx) > 1 ||
-      Math.abs(act.dy) > 1
-    )
-      return state;
-
-    const cur = state.positions[playerId];
-    if (!cur) return state;
-
-    // Apply movement. Clients may batch several holds into one action via `steps`.
-    const steps =
-      typeof (act as MoveAction & { steps?: number }).steps === "number"
-        ? Math.max(1, Math.min(4, Math.floor((act as MoveAction & { steps?: number }).steps!)))
-        : 1;
-    const step = 6 * steps; // base speed % per discrete move
-    const newX = Math.max(5, Math.min(95, cur.x + act.dx * step));
-    const newY = Math.max(5, Math.min(95, cur.y + act.dy * step));
-
-    const nextPositions = {
-      ...state.positions,
-      [playerId]: { ...cur, x: newX, y: newY },
-    };
-
-    // Body check: ramming an opponent knocks them back, so you can muscle
-    // your way to a coin. The mover's own position is unaffected.
-    for (const [otherId, other] of Object.entries(nextPositions)) {
-      if (otherId === playerId) continue;
-      const dist = Math.hypot(newX - other.x, newY - other.y);
-      if (dist >= BUMP_DISTANCE) continue;
-      const angle = dist === 0 ? Math.random() * Math.PI * 2 : Math.atan2(other.y - newY, other.x - newX);
-      nextPositions[otherId] = {
-        ...other,
-        x: Math.max(5, Math.min(95, other.x + Math.cos(angle) * BUMP_KNOCKBACK)),
-        y: Math.max(5, Math.min(95, other.y + Math.sin(angle) * BUMP_KNOCKBACK)),
-      };
-    }
-
-    // Check collision with items
-    let itemCollected = false;
-    let earned = 0;
-    const remainingItems = state.items.filter((item) => {
-      const dist = Math.hypot(newX - item.x, newY - item.y);
-      if (dist < 8) {
-        itemCollected = true;
-        earned += item.points;
-        return false;
-      }
-      return true;
-    });
-
-    const nextScores = { ...state.currentScores };
-    if (itemCollected) {
-      nextScores[playerId] = (nextScores[playerId] ?? 0) + earned;
-      nextPositions[playerId] = { ...nextPositions[playerId], score: nextScores[playerId] };
-    }
-
-    // Respawn items if low
-    const finalItems = remainingItems.length < 3 ? [...remainingItems, ...spawnItems()] : remainingItems;
-
+    const act = action as SteerAction;
+    if (act?.type !== "steer" || !state.positions[playerId]) return state;
+    const heading = normalizeHeading(act.dx, act.dy);
+    if (!heading) return state;
+    // Replay the arena up to the moment the player tilted, then turn them.
+    const settled = settleArena(state, room, tapTime(act, serverNow(), state.settledAt));
+    const cur = settled.positions[playerId];
+    if ((cur.dx ?? 0) === heading.dx && (cur.dy ?? 0) === heading.dy) return settled;
     return {
-      ...state,
-      positions: nextPositions,
-      items: finalItems,
-      currentScores: nextScores,
+      ...settled,
+      positions: { ...settled.positions, [playerId]: { ...cur, dx: heading.dx, dy: heading.dy } },
     };
   },
 
@@ -175,9 +237,13 @@ export const RealBattleEngine: GameEngine<BattleGameState> = {
     if (state.phase === "countdown") {
       const nextTime = state.timeLeft - 1;
       if (nextTime <= 0) {
+        const positions: Record<string, PlayerPosition> = {};
+        for (const [id, p] of Object.entries(state.positions)) positions[id] = { x: p.x, y: p.y, score: p.score };
         return {
           ...state,
           phase: "battle",
+          positions,
+          settledAt: serverNow(),
           timeLeft: Math.max(20, room.settings?.timer ?? 25),
         };
       }
@@ -185,19 +251,23 @@ export const RealBattleEngine: GameEngine<BattleGameState> = {
     }
 
     if (state.phase === "battle") {
-      const nextTime = state.timeLeft - 1;
+      const settled = settleArena(state, room, serverNow());
+      const nextTime = settled.timeLeft - 1;
       if (nextTime <= 0) {
-        const scores = state.currentScores;
+        const scores = settled.currentScores;
         const entries = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+        const positions: Record<string, PlayerPosition> = {};
+        for (const [id, p] of Object.entries(settled.positions)) positions[id] = { x: p.x, y: p.y, score: p.score };
         return {
-          ...state,
+          ...settled,
           phase: "result",
+          positions,
           winnerId: entries[0]?.[0] ?? null,
           timeLeft: 0,
         };
       }
       // Every 8 seconds a 10-point mega star drops and the table scrambles.
-      let items = state.items;
+      let items = settled.items;
       if (nextTime % 8 === 0) {
         const id = `mega_${nextTime}`;
         if (!items.some((item) => item.id === id)) {
@@ -213,7 +283,7 @@ export const RealBattleEngine: GameEngine<BattleGameState> = {
           ];
         }
       }
-      return { ...state, timeLeft: nextTime, items };
+      return { ...settled, timeLeft: nextTime, items };
     }
 
     return state;

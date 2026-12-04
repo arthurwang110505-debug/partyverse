@@ -300,9 +300,10 @@ describe("Real Battle Engine", () => {
     // Place item directly on p1's position
     const p1Pos = state.positions["p1"];
     state.items = [{ id: "star_1", x: p1Pos.x + 1, y: p1Pos.y, type: "star", points: 5 }];
+    state.settledAt = Date.now() - 100;
     room.gameState = state;
 
-    const next = RealBattleEngine.handlePlayerAction(room, "p1", { type: "move", dx: 0.1, dy: 0 });
+    const next = RealBattleEngine.handlePlayerAction(room, "p1", { type: "steer", dx: 0.1, dy: 0 });
     expect(next.currentScores["p1"]).toBe(5);
   });
 });
