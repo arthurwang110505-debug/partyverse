@@ -10,6 +10,7 @@ for (const width of [320, 360, 390, 430, 844, 1280]) {
     const clipped = await page.evaluate(() =>
       [...document.querySelectorAll("h1,h2,p,a,span")]
         .filter((element) => {
+          if (element.closest('[aria-hidden="true"]')) return false; // decorative layers (e.g. drifting snow)
           const rect = element.getBoundingClientRect();
           return rect.width > 0 && (rect.left < -1 || rect.right > innerWidth + 1);
         })

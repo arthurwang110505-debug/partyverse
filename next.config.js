@@ -20,6 +20,11 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      {
+        // 文字接龍 dictionary (~0.5 MB gzipped): cache for a day, then revalidate.
+        source: "/wordchain/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
     ];
   },
 };

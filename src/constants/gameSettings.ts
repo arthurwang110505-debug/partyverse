@@ -11,6 +11,10 @@ export interface GameSettingsProfile {
   defaultRounds: number;
   maxRounds: number;
   hasDifficulty: boolean;
+  /** Game-specific names for the three difficulty buttons (default 輕鬆／普通／挑戰). */
+  difficultyLegend?: string;
+  difficultyLabels?: [string, string, string];
+  difficultyHint?: string;
   hasTimer: boolean;
 }
 
@@ -129,7 +133,11 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
   },
   wordchain: {
     timerLabel: "接龍秒數",
-    timerHint: "每回合限時接龍；時間到換新詞，沒有答案也會進入下一回合。",
+    timerHint: "每回合限時接龍；時間到換新詞，沒有答案也會進入下一回合。詞庫查不到的詞投票時，回合時間會暫停。",
+    hasDifficulty: true,
+    difficultyLegend: "接龍規則",
+    difficultyLabels: ["同音可接", "同音同調", "必須同字"],
+    difficultyHint: "同音可接：心→新、欣、信都算（不分聲調）；同音同調：心→新、欣；必須同字：心→心。",
     timerMin: 10,
     timerMax: 60,
     defaultTimer: 20,

@@ -113,7 +113,7 @@ describe("simonsays: sequence and taps", () => {
   });
 });
 
-describe("wordchain: linking, objections and votes", () => {
+describe("wordchain: linking and table votes", () => {
   it("normalizes and validates links", () => {
     expect(normalizeWord("　你好 ")).toBe("你好");
     expect(isValidLink("愛你", "愛", [])).toBe(true);
@@ -124,29 +124,24 @@ describe("wordchain: linking, objections and votes", () => {
     expect(isValidLink("愛你", "愛", ["愛你"])).toBe(false); // repeated
   });
 
-  it("a successful objection is voted down by the table, word stays", () => {
+  // No dictionary is loaded here, so every word goes to the table vote.
+  it("an unknown word that the table votes valid becomes the new head", () => {
     const { room, state } = playing<ChainGameState>("wordchain");
     const engine = getGameEngine("wordchain")!;
     const link = state.requiredChar + "你";
     let next = engine.handlePlayerAction(room, "p1", { type: "submitWord", word: link });
     room.gameState = next;
-    expect(next.pending?.word).toBe(link);
-    expect(next.objectionWindow).toBeGreaterThan(0);
-
-    // An invalid link is rejected without disturbing the pending word.
-    next = engine.handlePlayerAction(room, "p2", { type: "submitWord", word: "錯" + state.requiredChar });
-    room.gameState = next;
-    expect(next.pending?.word).toBe(link);
-
-    next = engine.handlePlayerAction(room, "p2", { type: "object" });
-    room.gameState = next;
     expect(next.phase).toBe("voting");
-    expect(next.objectors).toEqual(["p2"]);
+    expect(next.pending?.word).toBe(link);
+
+    // Nobody can chain while the vote is open.
+    next = engine.handlePlayerAction(room, "p2", { type: "submitWord", word: state.requiredChar + "好" });
+    expect(next.pending?.word).toBe(link);
+    expect(next.chain).toEqual(state.chain);
 
     // The submitter cannot vote on their own word.
     next = engine.handlePlayerAction(room, "p1", { type: "voteWord", valid: false });
     expect(next.votes["p1"]).toBeUndefined();
-    // The rest of the table votes valid -> the word stands; p1 keeps the +10.
     for (const id of ["p2", "p3", "p4"]) {
       next = engine.handlePlayerAction(room, id, { type: "voteWord", valid: true });
       room.gameState = next;
@@ -156,32 +151,20 @@ describe("wordchain: linking, objections and votes", () => {
     expect(next.currentScores["p1"]).toBe(10);
   });
 
-  it("an upheld objection punishes the submitter and rewards objectors", () => {
+  it("a word the table rejects costs the submitter 3 points (floored at 0)", () => {
     const { room, state } = playing<ChainGameState>("wordchain");
     const engine = getGameEngine("wordchain")!;
+    room.gameState = { ...state, currentScores: { ...state.currentScores, p1: 10 } };
     const link = state.requiredChar + "好";
-    let next = engine.handlePlayerAction(room, "p1", { type: "submitWord", word: link });
-    room.gameState = next;
-    next = engine.handlePlayerAction(room, "p2", { type: "object" });
-    room.gameState = next;
-    expect(next.phase).toBe("voting");
-    // Others can pile onto the objection while the vote is open.
-    next = engine.handlePlayerAction(room, "p3", { type: "object" });
-    room.gameState = next;
-    expect(next.objectors).toEqual(["p2", "p3"]);
-
-    // p2/p3/p4 (no self-vote; p1 is the submitter) vote invalid.
-    next = engine.handlePlayerAction(room, "p2", { type: "voteWord", valid: false });
-    room.gameState = next;
-    next = engine.handlePlayerAction(room, "p3", { type: "voteWord", valid: false });
-    room.gameState = next;
-    next = engine.handlePlayerAction(room, "p4", { type: "voteWord", valid: false });
-    room.gameState = next;
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "submitWord", word: link });
+    for (const id of ["p2", "p3", "p4"]) {
+      room.gameState = engine.handlePlayerAction(room, id, { type: "voteWord", valid: false });
+    }
+    const next = room.gameState;
     expect(next.phase).toBe("chaining");
-    expect(next.headWord).not.toBe(link); // the head word did not change
-    expect(next.currentScores["p1"]).toBe(0); // penalty floors at zero
-    expect(next.currentScores["p2"]).toBe(5);
-    expect(next.currentScores["p3"]).toBe(5);
+    expect(next.headWord).not.toBe(link);
+    expect(next.currentScores["p1"]).toBe(7);
+    expect(next.currentScores["p2"]).toBe(0); // voting earns nothing
   });
 });
 

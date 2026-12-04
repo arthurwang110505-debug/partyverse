@@ -456,8 +456,9 @@ describe("full match playthroughs (all games reach results)", () => {
     for (const id of playerIds(room)) expect(scores[id]).toBeGreaterThanOrEqual(6);
   });
 
-  it("wordchain: links score, an objection is upheld, rounds roll on", () => {
-    let objected = false;
+  it("wordchain: voted links score, one rejected word costs points, rounds roll on", () => {
+    // No dictionary is loaded in tests, so every word goes to the table vote.
+    let rejected = false;
     const room = playMatch(
       "wordchain",
       (r, runner) => {
@@ -466,34 +467,31 @@ describe("full match playthroughs (all games reach results)", () => {
           requiredChar: string;
           chain: string[];
           pending: { playerId: string; word: string } | null;
-          objectors: string[];
           votes: Record<string, boolean>;
           currentRound: number;
         };
         if (s.phase === "chaining") {
-          const head = s.pending?.word;
-          const char = head ? head[head.length - 1] : s.requiredChar;
-          const word = char + String.fromCharCode(0x4e00 + ((runner.ticks * 131) % 20000));
+          const word = s.requiredChar + String.fromCharCode(0x4e00 + ((runner.ticks * 131) % 20000));
           if (!s.chain.includes(word)) runner.submit("p1", { type: "submitWord", word });
-          if (!objected && s.currentRound === 1 && s.pending?.playerId === "p1") {
-            objected = true;
-            runner.submit("p2", { type: "object" });
-          }
           return;
         }
         if (s.phase === "voting" && s.pending) {
+          const valid = rejected || s.currentRound !== 2;
+          if (!valid) rejected = true;
           for (const id of playerIds(r)) {
             if (id === s.pending.playerId || s.votes[id] !== undefined) continue;
-            runner.submit(id, { type: "voteWord", valid: false }); // the table overrules
+            runner.submit(id, { type: "voteWord", valid });
           }
         }
       },
       { settings: { rounds: 3, timer: 12 } },
     );
     const s = room.gameState as { currentScores: Record<string, number>; winnerId: string | null };
-    expect(s.currentScores["p1"]).toBeGreaterThan(10); // many confirmed links
-    expect(s.currentScores["p2"]).toBe(5); // the upheld objection
-    expect(s.winnerId).toBeTruthy();
+    expect(rejected).toBe(true);
+    expect(s.currentScores["p1"]).toBeGreaterThan(10); // many accepted links
+    expect(s.currentScores["p1"] % 10).toBe(7); // exactly one −3
+    expect(s.currentScores["p2"]).toBe(0);
+    expect(s.winnerId).toBe("p1");
   });
 
   it("brainteaser: everyone answers, the right answer scores, a champion emerges", () => {

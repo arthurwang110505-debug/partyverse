@@ -50,7 +50,7 @@ export function RoomSettingsFields({
 
       {profile.hasDifficulty && (
         <fieldset>
-          <legend className="mb-2 text-sm font-medium text-white/75">難度</legend>
+          <legend className="mb-2 text-sm font-medium text-white/75">{profile.difficultyLegend ?? "難度"}</legend>
           <div className="grid grid-cols-3 gap-2">
             {(
               [
@@ -58,29 +58,34 @@ export function RoomSettingsFields({
                 ["medium", "普通"],
                 ["hard", "挑戰"],
               ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={settings.difficulty === value}
-                onClick={() => onChange({ difficulty: value })}
-                className={cn(
-                  "min-h-11 rounded-xl border px-3 py-2 text-sm",
-                  settings.difficulty === value
-                    ? "border-violet-400/60 bg-violet-500/20 text-white"
-                    : "border-white/10 bg-white/5 text-white/65",
-                )}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([value, fallback], index) => {
+              const label = profile.difficultyLabels?.[index] ?? fallback;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={settings.difficulty === value}
+                  onClick={() => onChange({ difficulty: value })}
+                  className={cn(
+                    "min-h-11 rounded-xl border px-3 py-2 text-sm",
+                    settings.difficulty === value
+                      ? "border-violet-400/60 bg-violet-500/20 text-white"
+                      : "border-white/10 bg-white/5 text-white/65",
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
           <p className="mt-2 text-xs text-white/60">
-            {gameId === "drawandguess"
-              ? "輕鬆模式半程給首字提示；普通最後四分之一給提示；挑戰使用較長詞彙、不提示首字。"
-              : gameId === "whoisundercoveragent"
-                ? "輕鬆＝差很多的詞對；挑戰＝幾乎同義、需要更小心描述。"
-                : "難度越高，引信越短；連續傳遞會出現更難的題目。"}
+            {profile.difficultyHint
+              ? profile.difficultyHint
+              : gameId === "drawandguess"
+                ? "輕鬆模式半程給首字提示；普通最後四分之一給提示；挑戰使用較長詞彙、不提示首字。"
+                : gameId === "whoisundercoveragent"
+                  ? "輕鬆＝差很多的詞對；挑戰＝幾乎同義、需要更小心描述。"
+                  : "難度越高，引信越短；連續傳遞會出現更難的題目。"}
           </p>
         </fieldset>
       )}

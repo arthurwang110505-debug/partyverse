@@ -24,6 +24,8 @@ import PlayWordChain from "./views/PlayWordChain";
 import PlayBrainTeaser from "./views/PlayBrainTeaser";
 import PlayFollowMe from "./views/PlayFollowMe";
 import PlayGeoGuessr from "./views/PlayGeoGuessr";
+import { preloadWordDictionary } from "@/hooks/useWordDictionary";
+import { useEffect } from "react";
 
 const VIEWS: Record<string, ComponentType> = {
   bombcountdown: PlayBombCountdown,
@@ -49,6 +51,11 @@ const VIEWS: Record<string, ComponentType> = {
 /** Dispatch first: never interpret another game's state as bomb state. */
 export default function PlayGameView() {
   const { room, player } = useRoom();
+  const gameId = room?.gameId;
+  // 文字接龍 judges words with a dictionary: fetch it during the rules briefing.
+  useEffect(() => {
+    if (gameId === "wordchain") void preloadWordDictionary();
+  }, [gameId]);
   if (!room || !player) return null;
   if (!participantIds(room).includes(player.id))
     return (
