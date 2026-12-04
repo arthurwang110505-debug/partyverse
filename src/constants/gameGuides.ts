@@ -8,7 +8,7 @@ export interface GameGuide {
 export const GAME_GUIDES: Record<string, GameGuide> = {
   bombcountdown: {
     goal: "在炸彈爆炸前答對，把它傳出去！",
-    controls: "拿到炸彈時看手機題目並點答案；其他人看大螢幕。答對不會重置引信。",
+    controls: "拿到炸彈時看手機題目並點答案；其他人看大螢幕。答對不會重置引信，但每人只能拿幾秒（簡單 6／普通 5／困難 4 秒，越傳越短），拖太久會在自己手上爆炸。故意拖延或亂答燒掉的時間會補回給下一個人（最多補到 4 秒），最後幾秒丟人陷害沒有用。",
     scoring: "答對 +10；答錯引信扣 1 秒。每局最後倖存者 +50，下局全員回歸。",
   },
   drawandguess: {

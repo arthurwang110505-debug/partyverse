@@ -24,7 +24,7 @@ export const GAMES: GameDefinition[] = [
     nameEn: "Bomb Countdown",
     description: "超快節奏派對，炸彈誰來接？",
     longDescription:
-      "同一條引信持續倒數，答對得 10 分並傳出炸彈，引信不重置！答錯扣 1 秒，爆炸者本局出局，最後倖存者加 50 分。下局全員回歸，比較多局累積積分。",
+      "同一條引信持續倒數，答對得 10 分並傳出炸彈，引信不重置！每人拿到炸彈只有幾秒能傳出，拖太久會在自己手上爆炸，故意拖到最後才丟也陷害不了下一個人。答錯扣 1 秒，爆炸者本局出局，最後倖存者加 50 分。下局全員回歸，比較多局累積積分。",
     minPlayers: 3,
     maxPlayers: 15,
     estimatedDuration: "3-8 分鐘",

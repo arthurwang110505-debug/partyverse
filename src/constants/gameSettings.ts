@@ -29,7 +29,7 @@ const BASE: GameSettingsProfile = {
 const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
   bombcountdown: {
     timerLabel: "炸彈引信秒數",
-    timerHint: "答對傳給下一人，引信不重置；難度越高、淘汰越多人，引信越短。",
+    timerHint: "答對傳給下一人，引信不重置；每人另有持有限時，不能拖到最後才丟。難度越高、淘汰越多人，引信越短。",
     timerMin: 8,
     defaultTimer: 20,
     maxRounds: 5,
