@@ -109,6 +109,26 @@ describe("whackmoles fairness: mashing must not beat aiming", () => {
     expect(after.stunnedUntil.p2).toBeUndefined();
   });
 
+  it("double-tapping the mole you just whacked is neither a second hit nor a miss", () => {
+    vi.useFakeTimers();
+    const engine = getGameEngine("whackmoles")!;
+    const room = huntingRoom([{ cell: 3, startAt: T0 + 1000, endAt: T0 + 2000 }]);
+    at(T0 + 1100);
+    room.gameState = engine.handlePlayerAction(room, "p1", { type: "whack", cell: 3, spawn: 0 });
+    expect(room.gameState.currentScores.p1).toBe(1);
+    const hit = room.gameState;
+    // Second tap 80 ms later — with the hint (phone had not seen the hit yet) and without.
+    at(T0 + 1180);
+    expect(engine.handlePlayerAction(room, "p1", { type: "whack", cell: 3, spawn: 0 })).toEqual(hit);
+    expect(engine.handlePlayerAction(room, "p1", { type: "whack", cell: 3 })).toEqual(hit);
+    // Even just after the mole ducked (inside the grace window).
+    at(T0 + 2300);
+    const late = engine.handlePlayerAction(room, "p1", { type: "whack", cell: 3, spawn: 0 });
+    expect(late.currentScores.p1).toBe(1);
+    expect(late.misses.p1 ?? 0).toBe(0);
+    expect(late.stunnedUntil.p1).toBeUndefined();
+  });
+
   it("a hinted tap that arrives late (network lag) is forgiven, not penalized", () => {
     vi.useFakeTimers();
     const engine = getGameEngine("whackmoles")!;

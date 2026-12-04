@@ -27,6 +27,9 @@ export default function PlayWhackMoles() {
   const [flash, setFlash] = useState<{ cell: number; hit: boolean; at: number } | null>(null);
   // Local mirror of the engine stun so a dizzy phone does not flood the room with taps.
   const localStunUntil = useRef(0);
+  // Spawns this phone already whacked: hide them at once instead of waiting
+  // for the room round trip, so a quick second tap cannot land on them.
+  const localHits = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!hunting) return;
     const t = setInterval(() => setNow(serverNow()), 80);
@@ -35,7 +38,9 @@ export default function PlayWhackMoles() {
 
   if (!state || !player) return null;
   const spawns = (state.spawns ?? []).filter(Boolean);
-  const upIndex = (cell: number) => spawns.findIndex((s) => s.cell === cell && isMoleUp(s, now));
+  const spawnKey = (index: number) => `${state.roundStartedAt}:${index}`;
+  const upIndex = (cell: number) =>
+    spawns.findIndex((s, index) => s.cell === cell && isMoleUp(s, now) && !localHits.current.has(spawnKey(index)));
   const myHits = state.hits[player.id] ?? 0;
   const myStreak = state.streaks[player.id] ?? 0;
   const stunUntil = Math.max(localStunUntil.current, state.stunnedUntil?.[player.id] ?? 0);
@@ -45,13 +50,17 @@ export default function PlayWhackMoles() {
     if (!hunting) return;
     const t = serverNow();
     if (t < Math.max(localStunUntil.current, state.stunnedUntil?.[player.id] ?? 0)) return;
-    const spawn = spawns.findIndex(
-      (s) => s.cell === cell && !s.hitBy && t >= s.startAt - HIT_GRACE_BEFORE_MS && t < s.endAt + HIT_GRACE_AFTER_MS,
+    const near = (s: (typeof spawns)[number]) =>
+      s.cell === cell && t >= s.startAt - HIT_GRACE_BEFORE_MS && t < s.endAt + HIT_GRACE_AFTER_MS;
+    const mine = spawns.some(
+      (s, index) => near(s) && (s.hitBy === player.id || localHits.current.has(spawnKey(index))),
     );
+    // Already whacked this one: a double tap is neither a hit nor a miss.
+    if (mine) return;
+    const spawn = spawns.findIndex((s) => near(s) && !s.hitBy);
     // A mole someone else just took is "too slow", not a miss (the engine agrees).
-    const taken = spawns.some(
-      (s) => s.cell === cell && s.hitBy && s.hitBy !== player.id && t >= s.startAt - HIT_GRACE_BEFORE_MS && t < s.endAt + HIT_GRACE_AFTER_MS,
-    );
+    const taken = spawns.some((s) => near(s) && s.hitBy && s.hitBy !== player.id);
+    if (spawn >= 0) localHits.current.add(spawnKey(spawn));
     if (spawn < 0 && !taken) {
       localStunUntil.current = t + MISS_STUN_MS;
       setNow(t);

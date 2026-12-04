@@ -151,6 +151,10 @@ export const WhackMolesEngine: GameEngine<MolesGameState> = {
     const hinted = typeof act.spawn === "number" ? spawns[act.spawn] : undefined;
     const spawn = inWindow(hinted) ? hinted : spawns.find(inWindow);
     if (!spawn) {
+      // A second tap on the mole you just whacked (double tap, or the phone had
+      // not seen your hit land yet) is not whacking air.
+      if (spawns.some((s) => nearNow(s) && s.hitBy === playerId)) return state;
+      if (hinted && hinted.cell === act.cell && hinted.hitBy === playerId) return state;
       // Someone else whacked this mole first: too slow, not a miss.
       if (spawns.some((s) => nearNow(s) && s.hitBy && s.hitBy !== playerId)) return state;
       // The phone saw a live mole here, but the tap arrived late (network lag).
