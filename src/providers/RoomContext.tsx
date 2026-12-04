@@ -36,7 +36,7 @@ import {
 import { generateRoomCode, pickAvatar, sanitizeNickname, stripUndefined } from "@/lib/utils";
 import { getGameEngine } from "@/engine";
 import { sfx } from "@/lib/sound";
-import { parseRoom } from "@/lib/roomData";
+import { normalizeRawRoom, parseRoom } from "@/lib/roomData";
 import { normalizeSettings } from "@/constants/gameSettings";
 import {
   advanceRoomGame,
@@ -781,7 +781,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       };
       if (db && !localModeRef.current) {
         const result = await runTransaction(ref(db, `rooms/${current.id}`), (latest) =>
-          latest ? stripUndefined(guarded(latest as Room)) : undefined,
+          latest ? stripUndefined(guarded(normalizeRawRoom(latest, current.id))) : undefined,
         );
         if (!result.committed) throw new Error("房間已結束或操作未完成");
       } else if (!(await updateLocalRoom(current.id, guarded))) {
@@ -808,7 +808,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     const claim = (current: Room) => claimRoomHost(current, uid, room.hostPlayerId, Date.now() + serverOffset.current);
     if (db && !localModeRef.current) {
       const result = await runTransaction(ref(db, `rooms/${room.id}`), (current) =>
-        current ? (claim(current as Room) ?? undefined) : undefined,
+        current ? (claim(normalizeRawRoom(current, room.id)) ?? undefined) : undefined,
       );
       if (!result.committed) throw new Error("房主仍在線，或已有其他玩家接管");
     } else if (!(await updateLocalRoom(room.id, claim))) {
@@ -896,7 +896,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       };
       if (db && !localModeRef.current) {
         const result = await runTransaction(ref(db, `rooms/${room.id}`), (current) =>
-          current ? stripUndefined(apply(current as Room)) : undefined,
+          current ? stripUndefined(apply(normalizeRawRoom(current, room.id))) : undefined,
         );
         if (!result.committed) throw new Error("投票沒有送出");
       } else if (!(await updateLocalRoom(room.id, apply))) {
@@ -928,7 +928,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         applyRoomAction(current, user.uid, action, expected, Date.now() + serverOffset.current);
       if (db && !localModeRef.current) {
         const result = await runTransaction(ref(db, `rooms/${room.id}`), (current) =>
-          current ? stripUndefined(apply(current as Room)) : undefined,
+          current ? stripUndefined(apply(normalizeRawRoom(current, room.id))) : undefined,
         );
         if (!result.committed) throw new Error("操作沒有送出，房間可能已結束");
       } else if (!(await updateLocalRoom(room.id, apply))) {
@@ -1015,7 +1015,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         };
         if (db && !localModeRef.current) {
           await runTransaction(ref(db, `rooms/${roomId}`), (current) =>
-            current ? stripUndefined(apply(current as Room)) : undefined,
+            current ? stripUndefined(apply(normalizeRawRoom(current, roomId))) : undefined,
           );
         } else {
           await updateLocalRoom(roomId, apply);
@@ -1059,7 +1059,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         const apply = (current: Room) => relayRoomClock(current, uid, Date.now() + serverOffset.current);
         if (db && !localModeRef.current) {
           await runTransaction(ref(db, `rooms/${roomId}`), (current) =>
-            current ? stripUndefined(apply(current as Room)) : undefined,
+            current ? stripUndefined(apply(normalizeRawRoom(current, roomId))) : undefined,
           );
         } else {
           await updateLocalRoom(roomId, apply);
