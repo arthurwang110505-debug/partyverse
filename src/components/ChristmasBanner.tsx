@@ -41,14 +41,14 @@ export function ChristmasBanner({ compact = false }: ChristmasBannerProps) {
           </h2>
 
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-emerald-100/80">
-            全場預設開啟聖誕特別企劃：<strong className="text-amber-300">「🎁 聖誕驚喜禮物盒」</strong>、全站飄雪特效、聖誕鈴鐺音效與{" "}
+            全場預設開啟聖誕特別企劃：<strong className="text-amber-300">「🎁 聖誕驚喜禮物盒」</strong>、全站飄雪特效（遊玩時自動關閉）、聖誕鈴鐺音效與{" "}
             <span aria-hidden="true">🎅🤶🦌⛄</span> 聖誕限定頭像！全新社交推理大作{" "}
             <strong className="text-rose-300">「🐺 狼人殺」</strong> 也同步熱血開局！
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2 text-xs text-white/75">
             <span className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">
-              <Snowflake className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" /> 全站飄雪視覺
+              <Snowflake className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" /> 飄雪視覺・遊玩時自動關閉
             </span>
             <span className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">🎁 聖誕限定拆禮大戰</span>
             <span className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">🔔 聖誕鈴鐺音效</span>
