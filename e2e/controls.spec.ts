@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { advanceRoomGame } from "../src/lib/gameSession";
 import { startPlayingRoom, testRoom } from "../src/test/fixtures";
+import { ESTIMATE_QUESTIONS } from "../src/engine/estimationQuestions";
 import type { Room } from "../src/types";
 
 async function seed(page: Page, room: Room, playerId: string) {
@@ -198,4 +199,58 @@ test("音樂椅: the seat button is live during the music, an early tap is 搶�
   const stored = await readRoom(tv, room.id);
   expect(stored.gameState.musicLeft).toBeUndefined();
   expect(stored.gameState.musicDuration).toBeUndefined();
+});
+
+test("估算王: keypad guesses stay secret until the reveal, then the TV lines everyone up", async ({
+  page: phone,
+  context,
+}) => {
+  const room = startPlayingRoom(testRoom("estimation", 2), Date.now());
+  expect(room.gameState.phase).toBe("question");
+  // Pin the question: 台北 101 is 508 m.
+  const q101 = ESTIMATE_QUESTIONS.find((q) => q.id === "tw-101")!;
+  room.privateHost = { ...(room.privateHost ?? {}), question: q101 };
+  room.gameState.question = { id: q101.id, category: q101.category, question: q101.question, unit: q101.unit };
+  room.gameState.timeLeft = 60;
+  await seed(phone, room, "p1");
+  await phone.goto(`/room/${room.id}/play`);
+  const tv = await context.newPage();
+  await seed(tv, room, "tv");
+  await tv.goto(`/room/${room.id}/host`);
+  const other = await context.newPage();
+  await seed(other, room, "p2");
+  await other.goto(`/room/${room.id}/play`);
+
+  await expect(phone.getByText(q101.question)).toBeVisible();
+  await expect(phone.getByRole("button", { name: "確定送出" })).toBeDisabled();
+  for (const key of ["5", "0", "9", "刪除", "8"]) await phone.getByRole("button", { name: key, exact: true }).click();
+  await expect(phone.getByTestId("estimation-display")).toContainText("508");
+  await phone.getByRole("button", { name: "確定送出" }).click();
+  await expect(phone.getByText("你猜的是")).toBeVisible();
+  await expect(phone.getByText("508 公尺")).toBeVisible();
+
+  // The public blob only says p1 is done; the number itself is host/own-only.
+  await expect
+    .poll(async () => ((await readRoom(tv, room.id)).privateHost?.guesses as Record<string, number> | undefined)?.p1)
+    .toBe(508);
+  const stored = await readRoom(tv, room.id);
+  expect(stored.gameState.guesses ?? {}).toEqual({});
+  expect((stored.gameState.guessed as Record<string, boolean>).p1).toBe(true);
+  expect((stored.gameState.question as Record<string, unknown>).answer).toBeUndefined();
+  expect(stored.private?.p2 ?? {}).toEqual({});
+  await expect(tv.getByText("已送出 1 / 2", { exact: false })).toBeVisible();
+  await expect(other.getByText("508 公尺")).toHaveCount(0);
+
+  // ×萬 turns "1" into 10,000.
+  await other.getByRole("button", { name: "1", exact: true }).click();
+  await other.getByRole("radio", { name: "× 萬" }).click();
+  await expect(other.getByTestId("estimation-display")).toContainText("10,000 公尺");
+  await other.getByRole("button", { name: "確定送出" }).click();
+
+  await expect(tv.getByTestId("estimation-line")).toBeVisible();
+  await expect(tv.getByText("🎯 最接近")).toBeVisible();
+  await expect(tv.getByText("+120")).toBeVisible();
+  await expect(phone.getByText("（最接近！）")).toBeVisible();
+  await expect(phone.getByText("完全正確！", { exact: false })).toBeVisible();
+  await expect(other.getByText(/多了 20 倍/)).toBeVisible();
 });

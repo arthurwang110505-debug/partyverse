@@ -174,6 +174,21 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
     defaultRounds: 5,
     maxRounds: 10,
   },
+  estimation: {
+    timerLabel: "每題作答秒數",
+    timerHint: "全員送出後會提早揭曉。題目數字很大，給大家一點時間想。",
+    timerMin: 10,
+    timerMax: 60,
+    defaultTimer: 25,
+    roundsLabel: "題數",
+    defaultRounds: 8,
+    maxRounds: 20,
+    hasDifficulty: true,
+    difficultyLegend: "計分標準",
+    difficultyLabels: ["寬鬆", "普通", "嚴格"],
+    difficultyHint:
+      "差幾倍就 0 分：寬鬆差 10 倍、普通差 5 倍、嚴格差 3 倍；年份題依題目的誤差範圍調整。最接近的人每題另加 20 分。",
+  },
 };
 export function gameSettingsProfile(gameId: string): GameSettingsProfile {
   return { ...BASE, ...PROFILES[gameId] };

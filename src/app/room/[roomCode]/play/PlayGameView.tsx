@@ -24,6 +24,7 @@ import PlayWordChain from "./views/PlayWordChain";
 import PlayBrainTeaser from "./views/PlayBrainTeaser";
 import PlayFollowMe from "./views/PlayFollowMe";
 import PlayGeoGuessr from "./views/PlayGeoGuessr";
+import PlayEstimation from "./views/PlayEstimation";
 import { preloadWordDictionary } from "@/hooks/useWordDictionary";
 import { useEffect } from "react";
 
@@ -46,6 +47,7 @@ const VIEWS: Record<string, ComponentType> = {
   brainteaser: PlayBrainTeaser,
   followme: PlayFollowMe,
   geoguessr: PlayGeoGuessr,
+  estimation: PlayEstimation,
 };
 
 /** Dispatch first: never interpret another game's state as bomb state. */

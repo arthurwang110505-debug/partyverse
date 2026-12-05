@@ -30,6 +30,10 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
   brainteaser: { arrays: ["options", "riddleOrder", "usedPromptIds"], maps: ["answers", "roundPoints", "correctAt"] },
   followme: { arrays: [], maps: ["answers", "roundPoints", "streaks"] },
   geoguessr: { arrays: ["locationOrder", "usedPromptIds"], maps: ["guesses", "distances", "roundPoints"] },
+  estimation: {
+    arrays: ["questionOrder", "usedPromptIds", "closestIds"],
+    maps: ["guesses", "guessed", "roundPoints"],
+  },
 };
 export function arrayValue(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.filter((item) => item != null);

@@ -25,6 +25,7 @@ import HostWordChain from "./views/HostWordChain";
 import HostBrainTeaser from "./views/HostBrainTeaser";
 import HostFollowMe from "./views/HostFollowMe";
 import HostGeoGuessr from "./views/HostGeoGuessr";
+import HostEstimation from "./views/HostEstimation";
 import { preloadWordDictionary } from "@/hooks/useWordDictionary";
 import { useEffect } from "react";
 
@@ -47,6 +48,7 @@ const VIEWS: Record<string, ComponentType> = {
   brainteaser: HostBrainTeaser,
   followme: HostFollowMe,
   geoguessr: HostGeoGuessr,
+  estimation: HostEstimation,
 };
 
 /** Dispatch first: never interpret another game's state as bomb state. */
