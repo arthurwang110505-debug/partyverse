@@ -157,3 +157,45 @@ test("你畫我猜: the drawer can erase, and the canvas sits right under the wo
   await drawer.getByRole("button", { name: "紅色", exact: true }).click();
   await expect(drawer.getByRole("button", { name: "畫筆", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("音樂椅: the seat button is live during the music, an early tap is 搶坐, and the out player only spectates", async ({
+  page: phone,
+  context,
+}) => {
+  let room = startPlayingRoom(testRoom("musicalchairs"), Date.now());
+  room = advanceRoomGame(room, Date.now() + 1000);
+  Object.assign(room.gameState, {
+    phase: "music",
+    timeLeft: 0,
+    musicStartedAt: Date.now(),
+    survivors: ["p1", "p2", "p3"],
+    eliminatedPlayerIds: ["p4"],
+  });
+  // Keep the music playing for the whole test: the stop is a host-only secret.
+  room.privateHost = { ...(room.privateHost ?? {}), musicLeft: 60, musicDuration: 60 };
+  delete (room.gameState as Record<string, unknown>).musicLeft;
+  delete (room.gameState as Record<string, unknown>).musicDuration;
+  await seed(phone, room, "p1");
+  await phone.goto(`/room/${room.id}/play`);
+  const tv = await context.newPage();
+  await seed(tv, room, "tv");
+  await tv.goto(`/room/${room.id}/host`);
+  const out = await context.newPage();
+  await seed(out, room, "p4");
+  await out.goto(`/room/${room.id}/play`);
+
+  await expect(out.getByRole("heading", { name: "你已出局" })).toBeVisible();
+  await expect(out.getByRole("button", { name: /坐下/ })).toHaveCount(0);
+
+  const seat = phone.getByRole("button", { name: "坐下！" });
+  await expect(seat).toBeEnabled();
+  await seat.dispatchEvent("pointerdown");
+  await expect
+    .poll(async () => Object.keys(((await readRoom(tv, room.id)).gameState.falseStarts ?? {}) as object))
+    .toEqual(["p1"]);
+  await expect(phone.getByRole("button", { name: "🚫 搶坐" })).toBeDisabled();
+  await expect(tv.getByText("🚫 搶坐")).toBeVisible();
+  const stored = await readRoom(tv, room.id);
+  expect(stored.gameState.musicLeft).toBeUndefined();
+  expect(stored.gameState.musicDuration).toBeUndefined();
+});

@@ -22,6 +22,8 @@ export const SECRET_FIELDS_BY_GAME: Record<string, string[]> = {
   mysteryroom: ["correctCode", "playerClues"],
   // The shuffled deck would reveal every upcoming answer.
   geoguessr: ["locationOrder"],
+  // How long the music plays would tell everyone when to sit.
+  musicalchairs: ["musicDuration", "musicLeft"],
 };
 
 export type HostSecrets = Record<string, unknown>;

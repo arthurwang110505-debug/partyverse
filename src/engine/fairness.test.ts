@@ -22,20 +22,8 @@ import { MAX_TAP_LAG_MS, tapTime } from "./clock";
 import { FIRST_CORRECT_BONUS, type BrainGameState } from "./brainTeaser";
 import type { FollowGameState } from "./followMe";
 import type { SongGameState } from "./song3Seconds";
-import {
-  SIT_PHASE_SECONDS,
-  SIT_SECONDS,
-  seatingOrder,
-  visibleSitSeconds,
-  type ChairsGameState,
-} from "./musicalChairs";
-import {
-  LATE_FORGIVE_MS,
-  MISS_STUN_MS,
-  generateSpawns,
-  type MoleSpawn,
-  type MolesGameState,
-} from "./whackMoles";
+import { SIT_PHASE_SECONDS, SIT_SECONDS, seatingOrder, visibleSitSeconds, type ChairsGameState } from "./musicalChairs";
+import { LATE_FORGIVE_MS, MISS_STUN_MS, generateSpawns, type MoleSpawn, type MolesGameState } from "./whackMoles";
 
 const T0 = 3_000_000_000_000;
 
@@ -183,16 +171,14 @@ describe("whackmoles fairness: mashing must not beat aiming", () => {
 });
 
 describe("musicalchairs fairness: disconnected players and ties", () => {
-  it("seatingOrder: tappers, then idle connected players, then disconnected players", () => {
+  it("seatingOrder: everyone who sat (even if they dropped since), then idle connected, then offline", () => {
     const order = seatingOrder(
       { survivors: ["a", "b", "c", "d", "e"], sitOrder: { c: 1, a: 2, e: 3 } },
       (id) => id !== "a" && id !== "b",
       () => 0,
     );
-    // a tapped but dropped, so it ranks with the offline players.
-    expect(order.slice(0, 2)).toEqual(["c", "e"]);
-    expect(order[2]).toBe("d");
-    expect(order.slice(3).sort()).toEqual(["a", "b"]);
+    // a tapped and then blipped offline: the valid tap proves they were there.
+    expect(order).toEqual(["c", "a", "e", "d", "b"]);
   });
 
   it("idle connected players are tie-broken randomly, not by join order", () => {
@@ -205,7 +191,7 @@ describe("musicalchairs fairness: disconnected players and ties", () => {
     expect(losers.has("p1")).toBe(false);
   });
 
-  it("a disconnected survivor is eliminated before a connected non-tapper and earns nothing", () => {
+  it("everyone who did not sit is out (connected or not), and nobody earns for not sitting", () => {
     const engine = getGameEngine("musicalchairs")!;
     const room = playing<ChairsGameState>("musicalchairs", 4);
     room.players.p1 = { ...room.players.p1, isConnected: false };
@@ -216,10 +202,11 @@ describe("musicalchairs fairness: disconnected players and ties", () => {
       room.gameState = next;
     }
     expect(next.phase).toBe("round_reveal");
-    expect(next.roundEliminatedId).toBe("p1");
-    expect(next.survivors.sort()).toEqual(["p2", "p3", "p4"]);
+    expect([...next.roundEliminatedIds].sort()).toEqual(["p1", "p4"]);
+    expect(next.survivors.sort()).toEqual(["p2", "p3"]);
     expect(next.currentScores.p1).toBe(0);
-    expect(next.currentScores.p4).toBe(10);
+    expect(next.currentScores.p4).toBe(0);
+    expect(next.currentScores.p2).toBe(10);
   });
 
   it("disconnected players beyond the one eliminated stay in but earn no survival points", () => {
@@ -229,12 +216,12 @@ describe("musicalchairs fairness: disconnected players and ties", () => {
     room.players.p2 = { ...room.players.p2, isConnected: false };
     room.gameState = { ...room.gameState, phase: "sit", timeLeft: 1, sitOrder: { p3: 1, p4: 2, p5: 3 } };
     const next = engine.updateGameState(room);
-    expect(["p1", "p2"]).toContain(next.roundEliminatedId);
+    expect([...next.roundEliminatedIds].sort()).toEqual(["p1", "p2"]);
     for (const id of ["p3", "p4", "p5"]) expect(next.currentScores[id]).toBe(10);
     expect(next.currentScores.p1 + next.currentScores.p2).toBe(0);
   });
 
-  it("the final chair goes to the connected player even if the rival dropped after tapping first", () => {
+  it("the final chair goes to whoever sat, even if their phone dropped right after the tap", () => {
     const engine = getGameEngine("musicalchairs")!;
     const room = playing<ChairsGameState>("musicalchairs", 3);
     room.players.p1 = { ...room.players.p1, isConnected: false };
@@ -250,8 +237,8 @@ describe("musicalchairs fairness: disconnected players and ties", () => {
     };
     const next = engine.updateGameState(room);
     expect(next.phase).toBe("result");
-    expect(next.lastStandId).toBe("p2");
-    expect(next.roundEliminatedId).toBe("p1");
+    expect(next.lastStandId).toBe("p1");
+    expect(next.roundEliminatedId).toBe("p2");
   });
 
   it("the TV hides the musical-chairs countdown only while the music plays", () => {
@@ -394,7 +381,14 @@ describe("musicalchairs: seats are ranked by tap time, not arrival", () => {
     at(T0);
     const engine = getGameEngine("musicalchairs")!;
     const room = playing<ChairsGameState>("musicalchairs", 3);
-    room.gameState = { ...room.gameState, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: T0 };
+    room.gameState = {
+      ...room.gameState,
+      phase: "sit",
+      timeLeft: SIT_SECONDS,
+      sitOrder: {},
+      sitAt: {},
+      sitStartedAt: T0,
+    };
 
     at(T0 + 700);
     room.gameState = engine.handlePlayerAction(room, "p1", { type: "sit", at: T0 + 600 });
@@ -410,19 +404,30 @@ describe("musicalchairs: seats are ranked by tap time, not arrival", () => {
     expect(next.roundEliminatedId).toBe("p3");
   });
 
-  it("a tap cannot be dated before the music stopped", () => {
+  it("a tap dated before the music stopped is a false start; a hair early is clamped to the stop", () => {
     vi.useFakeTimers();
     at(T0);
     const engine = getGameEngine("musicalchairs")!;
     const room = playing<ChairsGameState>("musicalchairs", 3);
-    room.gameState = { ...room.gameState, phase: "sit", timeLeft: SIT_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: T0 };
+    room.gameState = {
+      ...room.gameState,
+      phase: "sit",
+      timeLeft: SIT_SECONDS,
+      sitOrder: {},
+      sitAt: {},
+      sitStartedAt: T0,
+    };
     at(T0 + 300);
     room.gameState = engine.handlePlayerAction(room, "p1", { type: "sit", at: T0 + 200 });
     at(T0 + 500);
-    // Claims to have tapped a second before the stop: clamped to the stop itself.
+    // Tapped a second before the stop (the music was still playing): 搶坐.
     room.gameState = engine.handlePlayerAction(room, "p2", { type: "sit", at: T0 - 1_000 });
-    expect(room.gameState.sitAt?.p2).toBe(T0);
-    expect(room.gameState.sitOrder.p2).toBe(1);
+    expect(room.gameState.falseStarts.p2).toBe(T0 - 1_000);
+    expect(room.gameState.sitOrder.p2).toBeUndefined();
+    // Within the clock-skew tolerance: counts, dated at the stop itself.
+    room.gameState = engine.handlePlayerAction(room, "p3", { type: "sit", at: T0 - 100 });
+    expect(room.gameState.sitAt?.p3).toBe(T0);
+    expect(room.gameState.sitOrder.p3).toBe(1);
   });
 
   it("the sit window records when the music stopped", () => {
@@ -430,7 +435,7 @@ describe("musicalchairs: seats are ranked by tap time, not arrival", () => {
     at(T0);
     const engine = getGameEngine("musicalchairs")!;
     const room = playing<ChairsGameState>("musicalchairs", 3);
-    room.gameState = { ...room.gameState, phase: "music", timeLeft: 1, musicDuration: 5 };
+    room.gameState = { ...room.gameState, phase: "music", timeLeft: 0, musicLeft: 1, musicDuration: 5 };
     at(T0 + 5_000);
     const next = engine.updateGameState(room);
     expect(next.phase).toBe("sit");
@@ -547,7 +552,14 @@ describe("musicalchairs grace second: late delivery counts, late taps do not", (
     vi.useFakeTimers();
     at(T0);
     const room = playing<ChairsGameState>("musicalchairs", 3);
-    room.gameState = { ...room.gameState, phase: "sit", timeLeft: SIT_PHASE_SECONDS, sitOrder: {}, sitAt: {}, sitStartedAt: T0 };
+    room.gameState = {
+      ...room.gameState,
+      phase: "sit",
+      timeLeft: SIT_PHASE_SECONDS,
+      sitOrder: {},
+      sitAt: {},
+      sitStartedAt: T0,
+    };
     return room;
   }
 

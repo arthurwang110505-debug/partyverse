@@ -299,7 +299,17 @@ describe("Real Battle Engine", () => {
     state.phase = "battle";
     // Place item directly on p1's position
     const p1Pos = state.positions["p1"];
-    state.items = [{ id: "star_1", x: p1Pos.x + 1, y: p1Pos.y, type: "star", points: 5 }];
+    // Plus far-off coins so the pickup does not trigger a random respawn next to p1.
+    state.items = [
+      { id: "star_1", x: p1Pos.x + 1, y: p1Pos.y, type: "star", points: 5 },
+      ...[0, 1, 2].map((i) => ({
+        id: `far_${i}`,
+        x: p1Pos.x > 50 ? 6 + i : 94 - i,
+        y: p1Pos.y > 50 ? 6 : 94,
+        type: "coin" as const,
+        points: 2,
+      })),
+    ];
     state.settledAt = Date.now() - 100;
     room.gameState = state;
 

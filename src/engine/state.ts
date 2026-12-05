@@ -20,7 +20,10 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
   },
   realbattle: { arrays: ["items"], maps: ["positions"] },
   mysteryroom: { arrays: ["usedPromptIds"], maps: ["playerClues"] },
-  musicalchairs: { arrays: ["survivors", "eliminatedPlayerIds"], maps: ["sitOrder", "sitAt"] },
+  musicalchairs: {
+    arrays: ["survivors", "eliminatedPlayerIds", "roundEliminatedIds"],
+    maps: ["sitOrder", "sitAt", "falseStarts", "roundPoints"],
+  },
   whackmoles: { arrays: ["spawns"], maps: ["hits", "misses", "streaks", "stunnedUntil", "totalHits"] },
   simonsays: { arrays: ["outThisRound", "maxedOut"], maps: ["playerProgress"] },
   wordchain: { arrays: ["chain", "objectors"], maps: ["votes"] },
