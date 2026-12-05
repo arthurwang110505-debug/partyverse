@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { participantIds } from "@/engine/participants";
-import type { BombGameState } from "@/engine/bombCountdown";
+import { holdTimeLeft, type BombGameState } from "@/engine/bombCountdown";
 import { HostShell } from "@/components/game/HostShell";
 import { RoundTimer } from "@/components/game/RoundTimer";
 import { PlayerChip } from "@/components/game/PlayerChip";
@@ -48,7 +48,9 @@ export default function HostBombCountdown() {
           {state.phase === "briefing"
             ? "全員就位，炸彈即將點燃"
             : state.phase === "exploded"
-              ? `${room.players[state.lastEliminatedId ?? ""]?.nickname ?? "玩家"} 本局出局！`
+              ? state.explodeReason === "hold"
+                ? `${room.players[state.lastEliminatedId ?? ""]?.nickname ?? "玩家"} 拿太久，炸彈爆了！`
+                : `${room.players[state.lastEliminatedId ?? ""]?.nickname ?? "玩家"} 本局出局！`
               : state.phase === "round_reveal"
                 ? state.roundWinnerId
                   ? `${room.players[state.roundWinnerId]?.nickname ?? "玩家"} 存活！+50 分`
@@ -57,10 +59,10 @@ export default function HostBombCountdown() {
         </h1>
         <p className="mb-5 text-sm text-white/70">
           {active
-            ? `已傳 ${state.passes} 次 · 越傳越難，倒數不停！`
+            ? `已傳 ${state.passes} 次 · ${holder?.nickname ?? "玩家"} 還有 ${holdTimeLeft(state)} 秒要傳出`
             : state.phase === "round_reveal"
               ? "積分累加，下一局全員回歸。"
-              : "答對 +10 分，答錯扣 1 秒，最後倖存者 +50 分。"}
+              : "答對 +10 分，答錯扣 1 秒；拿著炸彈不能拖，限時內要傳出。最後倖存者 +50 分。"}
         </p>
         <div className="mx-auto mb-6 max-w-md">
           <RoundTimer

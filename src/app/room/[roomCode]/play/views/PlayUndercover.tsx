@@ -7,7 +7,7 @@ import { Eye, Lock, ShieldAlert, Skull } from "lucide-react";
 import { useRoom } from "@/providers/RoomContext";
 import { useSubmitAction } from "@/hooks/useSubmitAction";
 import { useGameViewState } from "@/hooks/useGameViewState";
-import type { UndercoverGameState } from "@/engine/whoIsUndercover";
+import { RUNOFF_SECONDS, VOTE_SECONDS, type UndercoverGameState } from "@/engine/whoIsUndercover";
 import { PlayShell } from "@/components/game/PlayShell";
 import { RoundTimer } from "@/components/game/RoundTimer";
 import { vibrate, sfx } from "@/lib/sound";
@@ -36,8 +36,11 @@ export default function PlayUndercover() {
   const myWord = state.myWord ?? state.playerWords?.[player.id];
   const isEliminated = state.eliminatedPlayerIds?.includes(player.id);
   const myVote = state.votes?.[player.id];
+  const runoffIds = state.runoffIds ?? [];
+  const isRunoff = runoffIds.length > 0;
   const living = Object.entries(players).filter(
-    ([id]) => id !== player.id && !state.eliminatedPlayerIds.includes(id),
+    ([id]) =>
+      id !== player.id && !state.eliminatedPlayerIds.includes(id) && (!isRunoff || runoffIds.includes(id)),
   );
 
   const handleVote = async (targetId: string) => {
@@ -176,6 +179,9 @@ export default function PlayUndercover() {
             <p className="text-sm font-semibold text-red-300">
               {players[state.lastVotedOutId]?.nickname} 被處決出局
             </p>
+            {state.lastOutBy === "draw" && (
+              <p className="mt-1 text-xs text-amber-200">重投還是平票，系統從平票的人裡抽出一位</p>
+            )}
             <p className="mt-1 text-xs leading-relaxed text-white/60">觀戰{screenNoun(room)}，看看誰是臥底…</p>
           </div>
         )}
@@ -189,6 +195,11 @@ export default function PlayUndercover() {
 
         {state.phase === "voting" && (
           <div className="py-2">
+            {isRunoff && (
+              <p className="mb-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200">
+                ⚖️ 平票！只能在{runoffIds.map((id) => players[id]?.nickname ?? "玩家").join("、")}之間重投；再平票就抽籤
+              </p>
+            )}
             <div className="mb-3 flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-white/80">
                 {myVote
@@ -197,7 +208,14 @@ export default function PlayUndercover() {
                     ? "確認要指控這個人？"
                     : "指控你心中的臥底："}
               </p>
-              <RoundTimer compact haptic timeLeft={state.timeLeft} total={20} endLabel="開票" className="w-24" />
+              <RoundTimer
+                compact
+                haptic
+                timeLeft={state.timeLeft}
+                total={isRunoff ? RUNOFF_SECONDS : VOTE_SECONDS}
+                endLabel="開票"
+                className="w-24"
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               {living.map(([id, p]) => {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useToast } from "@/providers/ToastProvider";
-import type { BombGameState } from "@/engine/bombCountdown";
+import { holdTimeLeft, type BombGameState } from "@/engine/bombCountdown";
 import { Button } from "@/components/ui/Button";
 import { PlayShell } from "@/components/game/PlayShell";
 import { RoundTimer } from "@/components/game/RoundTimer";
@@ -72,6 +72,8 @@ export default function PlayBombCountdown() {
             <p className="mt-3 text-sm leading-relaxed text-white/75">
               答對 +10 分並傳出炸彈。引信不重置！
               <br />
+              拿到炸彈要在限時內傳出，拖太久會在你手上爆炸。
+              <br />
               答錯扣 1 秒，最後倖存者 +50 分。
             </p>
           </section>
@@ -82,8 +84,12 @@ export default function PlayBombCountdown() {
             </p>
             <h2 className="text-2xl font-bold text-orange-300">
               {state.lastEliminatedId === player.id
-                ? "炸彈在你手上爆炸了！"
-                : `${room.players[state.lastEliminatedId ?? ""]?.nickname ?? "玩家"} 本局出局`}
+                ? state.explodeReason === "hold"
+                  ? "拿太久了！炸彈在你手上爆炸"
+                  : "炸彈在你手上爆炸了！"
+                : state.explodeReason === "hold"
+                  ? `${room.players[state.lastEliminatedId ?? ""]?.nickname ?? "玩家"} 拿太久，本局出局`
+                  : `${room.players[state.lastEliminatedId ?? ""]?.nickname ?? "玩家"} 本局出局`}
             </h2>
             <p className="mt-3 text-white/70">
               {eliminated ? "休息一下，下一局全員重新加入。" : "下一顆炸彈即將點燃…"}
@@ -113,6 +119,18 @@ export default function PlayBombCountdown() {
         ) : myTurn && state.challenge ? (
           <section aria-labelledby="bomb-challenge">
             <p className="mb-2 text-center font-bold text-orange-300">輪到你！快傳出去！</p>
+            <div className="mb-4 rounded-2xl border border-rose-400/40 bg-rose-500/10 p-3" data-testid="bomb-hold-timer">
+              <p className="mb-2 text-center text-sm font-bold text-rose-200">
+                {holdTimeLeft(state)} 秒內要傳出，否則在你手上爆炸
+              </p>
+              <RoundTimer
+                compact
+                haptic
+                timeLeft={holdTimeLeft(state)}
+                total={state.holdLimit || holdTimeLeft(state)}
+                endLabel="持有時間到"
+              />
+            </div>
             <h2 id="bomb-challenge" className="mb-5 text-center text-2xl font-black">
               {state.challenge.question}
             </h2>
@@ -147,7 +165,9 @@ export default function PlayBombCountdown() {
           </p>
         )}
         {state.phase === "challenge" && (
-          <p className="text-center text-xs text-white/60">已傳 {state.passes} 次 · 傳遞不會重置引信</p>
+          <p className="text-center text-xs text-white/60">
+            已傳 {state.passes} 次 · 傳遞不會重置引信 · 每人限時傳出，拖延燒掉的時間不算在下一個人頭上
+          </p>
         )}
       </div>
     </PlayShell>

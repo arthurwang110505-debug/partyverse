@@ -105,9 +105,9 @@ describe("playlist drawing", () => {
   });
 
   it("does not fill battle mode with games that the group cannot play", () => {
-    // Only brain teasers and GeoGuess seat two players.
+    // Only brain teasers, GeoGuess and 估算王 seat two players.
     const battle = buildPlaylist({ mode: "battle", playerCount: 2, random: () => 0 });
-    expect(battle.entries).toHaveLength(2);
+    expect(battle.entries).toHaveLength(3);
     expect(battle.targetGames).toBe(8);
     for (const entry of battle.entries) {
       expect(GAMES.find((game) => game.id === entry.gameId)!.minPlayers).toBeLessThanOrEqual(2);
@@ -205,7 +205,7 @@ describe("room session transitions", () => {
 
   it("requires eight unique entries to start a battle session", () => {
     const shortPlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 2 }), 600);
-    expect(shortPlan.entries).toHaveLength(2);
+    expect(shortPlan.entries).toHaveLength(3);
     expect(() => startRoomSession(testRoom("brainteaser"), shortPlan, 700)).toThrow(/8 款不同/);
 
     const valid = startRoomSession(testRoom(battlePlan.entries[0].gameId), battlePlan, 700);

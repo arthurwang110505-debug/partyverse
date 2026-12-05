@@ -63,6 +63,10 @@ export function pickWordPair(difficulty: string = "easy", rand: () => number = M
 
 export type UndercoverPhase = "viewing_words" | "discussion" | "voting" | "eliminated" | "result";
 
+export const VOTE_SECONDS = 20;
+/** A tied vote is re-run once between the tied players only. */
+export const RUNOFF_SECONDS = 15;
+
 export interface UndercoverGameState {
   phase: UndercoverPhase;
   currentRound: number;
@@ -74,6 +78,10 @@ export interface UndercoverGameState {
   playerWords: Record<string, string>;
   eliminatedPlayerIds: string[];
   votes: Record<string, string>;
+  /** Non-empty while a tie is being re-voted: only these players can be accused. */
+  runoffIds: string[];
+  /** How the last player went out: the table's vote, or a draw after a tied runoff. */
+  lastOutBy: "vote" | "draw" | null;
   lastVotedOutId: string | null;
   winnerTeam: "civilians" | "undercover" | null;
   currentScores: Record<string, number>;
@@ -130,6 +138,8 @@ export const WhoIsUndercoverEngine: GameEngine<UndercoverGameState> = {
       playerWords: words,
       eliminatedPlayerIds: [],
       votes: {},
+      runoffIds: [],
+      lastOutBy: null,
       lastVotedOutId: null,
       winnerTeam: null,
       currentScores: initialScores(room.players),
@@ -149,16 +159,10 @@ export const WhoIsUndercoverEngine: GameEngine<UndercoverGameState> = {
       const act = action as UndercoverVoteAction;
       if (act?.type !== "vote" || typeof act.targetPlayerId !== "string") return state;
 
-      // Cannot vote if eliminated or voting for eliminated
-      if (state.eliminatedPlayerIds.includes(playerId) || state.eliminatedPlayerIds.includes(act.targetPlayerId)) {
-        return state;
-      }
+      if (!canAccuse(state, room, playerId, act.targetPlayerId)) return state;
 
       const votes = { ...state.votes, [playerId]: act.targetPlayerId };
-      const livingIds = Object.keys(room.players).filter(
-        (id) => !state.eliminatedPlayerIds.includes(id) && room.players[id]?.isConnected !== false,
-      );
-      const allVoted = livingIds.every((id) => Boolean(votes[id]));
+      const allVoted = onlineLiving(state, room).every((id) => Boolean(votes[id]));
 
       if (allVoted) {
         return tallyVotesAndResolve(state, votes, room);
@@ -192,14 +196,19 @@ export const WhoIsUndercoverEngine: GameEngine<UndercoverGameState> = {
         return {
           ...state,
           phase: "voting",
-          timeLeft: 20, // 20s to vote
+          timeLeft: VOTE_SECONDS,
           votes: {},
+          runoffIds: [],
         };
       }
       return { ...state, timeLeft: nextTime };
     }
 
     if (state.phase === "voting") {
+      // Someone dropped out mid-vote and everyone still online has voted.
+      if (onlineLiving(state, room).length > 0 && onlineLiving(state, room).every((id) => Boolean(state.votes[id]))) {
+        return tallyVotesAndResolve(state, state.votes, room);
+      }
       const nextTime = state.timeLeft - 1;
       if (nextTime <= 0) {
         return tallyVotesAndResolve(state, state.votes, room);
@@ -217,6 +226,7 @@ export const WhoIsUndercoverEngine: GameEngine<UndercoverGameState> = {
           currentRound: state.currentRound + 1,
           timeLeft: Math.max(25, room.settings?.timer ?? 40),
           votes: {},
+          runoffIds: [],
           lastVotedOutId: null,
         };
       }
@@ -263,36 +273,78 @@ export const WhoIsUndercoverEngine: GameEngine<UndercoverGameState> = {
   },
 };
 
+function isLiving(state: UndercoverGameState, room: Room<UndercoverGameState>, id: string): boolean {
+  return Boolean(room.players[id]) && !state.eliminatedPlayerIds.includes(id);
+}
+
+/** Living players who are online: the only ones a vote waits for or counts. */
+function onlineLiving(state: UndercoverGameState, room: Room<UndercoverGameState>): string[] {
+  return Object.keys(room.players).filter((id) => isLiving(state, room, id) && room.players[id]?.isConnected !== false);
+}
+
+/** A living voter may accuse another living player (only the tied ones during a runoff). */
+export function canAccuse(
+  state: UndercoverGameState,
+  room: Room<UndercoverGameState>,
+  voterId: string,
+  targetId: string,
+): boolean {
+  if (voterId === targetId || !isLiving(state, room, voterId) || !isLiving(state, room, targetId)) return false;
+  const runoff = state.runoffIds ?? [];
+  return runoff.length === 0 || runoff.includes(targetId);
+}
+
 function tallyVotesAndResolve(
   state: UndercoverGameState,
   votes: Record<string, string>,
   room: Room<UndercoverGameState>,
 ): UndercoverGameState {
+  // Only ballots from online living voters for valid targets count.
   const counts: Record<string, number> = {};
-  for (const target of Object.values(votes)) {
+  const online = onlineLiving(state, room);
+  for (const [voter, target] of Object.entries(votes)) {
+    if (!online.includes(voter) || !canAccuse(state, room, voter, target)) continue;
     counts[target] = (counts[target] ?? 0) + 1;
   }
+  const runoff = (state.runoffIds ?? []).filter((id) => isLiving(state, room, id));
+  const maxCount = Math.max(0, ...Object.values(counts));
+  // Nobody voting is a tie between everyone who could have been accused.
+  let leaders =
+    maxCount > 0
+      ? Object.keys(counts).filter((id) => counts[id] === maxCount)
+      : runoff.length
+        ? runoff
+        : Object.keys(room.players).filter((id) => isLiving(state, room, id));
 
-  let maxCount = 0;
   let targetOut: string | null = null;
-  let tied = false;
-  for (const [id, count] of Object.entries(counts)) {
-    if (count > maxCount) {
-      maxCount = count;
-      targetOut = id;
-      tied = false;
-    } else if (count === maxCount) {
-      // A tie is a stalemate: no one is executed, so the table can argue again.
-      tied = true;
-    }
+  let outBy: "vote" | "draw" = "vote";
+  if (leaders.length === 1) {
+    targetOut = leaders[0];
+  } else if (runoff.length === 0 && leaders.length > 1) {
+    // First tie: re-vote between the tied players only.
+    return {
+      ...state,
+      phase: "voting",
+      timeLeft: RUNOFF_SECONDS,
+      votes: {},
+      runoffIds: leaders,
+      lastVotedOutId: null,
+    };
+  } else {
+    // The runoff tied again (or nobody voted): draw one of the tied players so
+    // the game always moves on instead of looping forever.
+    if (!leaders.length) leaders = runoff;
+    targetOut = leaders[Math.floor(Math.random() * leaders.length)] ?? null;
+    outBy = "draw";
   }
-  if (tied) targetOut = null;
+  state = { ...state, runoffIds: [], lastOutBy: targetOut ? outBy : null };
 
   const eliminated = targetOut ? [...state.eliminatedPlayerIds, targetOut] : state.eliminatedPlayerIds;
   const livingPlayers = Object.keys(room.players).filter((id) => !eliminated.includes(id));
   const connectedLiving = livingPlayers.filter((id) => room.players[id]?.isConnected !== false);
   const undercoverCaught = targetOut === state.undercoverPlayerId;
-  const undercoverSurvives = livingPlayers.length <= 2 && livingPlayers.includes(state.undercoverPlayerId);
+  // Count only players still at the table: an offline seat cannot out-vote the spy.
+  const undercoverSurvives = connectedLiving.length <= 2 && connectedLiving.includes(state.undercoverPlayerId);
 
   const scores = { ...state.currentScores };
 

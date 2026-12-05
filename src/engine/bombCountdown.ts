@@ -22,6 +22,16 @@ export interface BombGameState {
   bombTimeLeft: number;
   fuseDuration: number;
   passes: number;
+  /**
+   * Hold limit: the holder must pass before the fuse drops to this value, or
+   * the bomb goes off in their hands. Stops anyone from sitting on the bomb and
+   * dumping it on the next player in the final seconds.
+   */
+  holdUntil: number;
+  /** Seconds the current holder was given (for the personal countdown bar). */
+  holdLimit: number;
+  /** Why the last bomb went off: the shared fuse ran out, or the holder held it too long. */
+  explodeReason: "fuse" | "hold" | null;
   challenge: BombChallenge | null;
   eliminatedPlayers: string[];
   currentScores: Record<string, number>;
@@ -102,6 +112,40 @@ export function generateChallenge(
     targetPlayerId: targetId,
   };
 }
+/** Base seconds a holder may keep the bomb, by difficulty. Shrinks as the bomb heats up. */
+export const HOLD_LIMIT_SECONDS: Record<string, number> = { easy: 6, medium: 5, hard: 4 };
+export const MIN_HOLD_SECONDS = 3;
+/**
+ * Fair hand-off: time the passer burned (stalling, or spamming wrong answers for
+ * the −1 s penalty) beyond a quick answer is not charged to the receiver. They
+ * get at least min(MIN_RECEIVE_SECONDS, fuse-when-the-passer-got-it − QUICK_PASS_SECONDS).
+ *
+ * Because the top-up never exceeds what the passer was handed minus a quick
+ * answer, the fuse still strictly shrinks pass after pass: every round ends.
+ */
+export const MIN_RECEIVE_SECONDS = 4;
+export const QUICK_PASS_SECONDS = 2;
+
+/** Fuse the next holder receives when `state`'s holder passes right now. */
+export function fairHandoffFuse(state: Pick<BombGameState, "bombTimeLeft" | "holdUntil" | "holdLimit">): number {
+  const receivedAt = (Number(state.holdUntil) || 0) + (Number(state.holdLimit) || 0);
+  return Math.max(state.bombTimeLeft, Math.min(MIN_RECEIVE_SECONDS, receivedAt - QUICK_PASS_SECONDS));
+}
+
+export function holdLimitFor(difficulty: string, passes: number): number {
+  const base = HOLD_LIMIT_SECONDS[difficulty] ?? HOLD_LIMIT_SECONDS.easy;
+  return Math.max(MIN_HOLD_SECONDS, base - Math.floor(passes / 4));
+}
+/** Give `holderId` the bomb with `fuse` seconds on the shared fuse. */
+function handTo(room: Room<BombGameState>, state: BombGameState, fuse: number): Pick<BombGameState, "bombTimeLeft" | "holdUntil" | "holdLimit"> {
+  const limit = Math.min(fuse, holdLimitFor(room.settings.difficulty, state.passes));
+  return { bombTimeLeft: fuse, holdLimit: limit, holdUntil: Math.max(0, fuse - limit) };
+}
+/** Seconds the current holder has left to pass (never more than the fuse). */
+export function holdTimeLeft(state: Pick<BombGameState, "bombTimeLeft" | "holdUntil">): number {
+  return Math.max(0, state.bombTimeLeft - (Number.isFinite(state.holdUntil) ? state.holdUntil : 0));
+}
+
 export function survivorIds(room: Room<BombGameState>, eliminated: string[] = []): string[] {
   return connectedParticipantIds(room)
     .filter((id) => !eliminated.includes(id))
@@ -138,16 +182,18 @@ function lightFuse(room: Room<BombGameState>, state: BombGameState): BombGameSta
     ...state,
     phase: "challenge",
     bombHolderId: holder,
-    bombTimeLeft: duration,
+    ...handTo(room, state, duration),
     fuseDuration: duration,
+    explodeReason: null,
     challenge: generateChallenge(holder, challengeDifficulty(room, state)),
     lastAnswer: null,
   };
 }
-function explode(state: BombGameState): BombGameState {
+function explode(state: BombGameState, reason: "fuse" | "hold"): BombGameState {
   return {
     ...state,
     phase: "exploded",
+    explodeReason: reason,
     bombTimeLeft: 3,
     challenge: null,
     lastEliminatedId: state.bombHolderId,
@@ -171,6 +217,9 @@ export const BombEngine: GameEngine<BombGameState> = {
       bombTimeLeft: 3,
       fuseDuration: fuseDuration(room),
       passes: 0,
+      holdUntil: 0,
+      holdLimit: 0,
+      explodeReason: null,
       challenge: null,
       eliminatedPlayers: [],
       currentScores: Object.fromEntries(ids.map((id) => [id, 0])),
@@ -207,15 +256,18 @@ export const BombEngine: GameEngine<BombGameState> = {
     const others = survivorIds(room, state.eliminatedPlayers).filter((id) => id !== playerId);
     if (!others.length) return revealRound(room, state);
     const nextHolder = others[Math.floor(Math.random() * others.length)];
+    const passed = { ...state, passes: state.passes + 1 };
     const next = {
-      ...state,
+      ...passed,
       bombHolderId: nextHolder,
-      passes: state.passes + 1,
+      // The fuse is never reset, but the passer's stalling is not charged to the
+      // receiver, who also gets a fresh personal hold limit.
+      ...handTo(room, passed, fairHandoffFuse(state)),
       lastAnswer,
       currentScores: { ...state.currentScores, [playerId]: (state.currentScores[playerId] ?? 0) + 10 },
       correctAnswers: { ...state.correctAnswers, [playerId]: (state.correctAnswers[playerId] ?? 0) + 1 },
     };
-    // Passing never resets the fuse. A new challenge id rejects late/repeated taps.
+    // A new challenge id rejects late/repeated taps.
     return {
       ...next,
       challenge: generateChallenge(nextHolder, challengeDifficulty(room, next), Math.random, state.challenge.question),
@@ -226,7 +278,10 @@ export const BombEngine: GameEngine<BombGameState> = {
     if (!state || state.phase === "result") return state;
     const time = Math.max(0, state.bombTimeLeft - 1);
     if (state.phase === "challenge") {
-      if (!survivorIds(room, state.eliminatedPlayers).includes(state.bombHolderId) || time === 0) return explode(state);
+      if (!survivorIds(room, state.eliminatedPlayers).includes(state.bombHolderId) || time === 0)
+        return explode(state, "fuse");
+      // Sat on the bomb past the hold limit: it goes off in the holder's hands.
+      if (time <= (Number.isFinite(state.holdUntil) ? state.holdUntil : 0)) return explode(state, "hold");
       return { ...state, bombTimeLeft: time };
     }
     if (time > 0) return { ...state, bombTimeLeft: time };
@@ -245,6 +300,9 @@ export const BombEngine: GameEngine<BombGameState> = {
       lastEliminatedId: null,
       lastAnswer: null,
       passes: 0,
+      holdUntil: 0,
+      holdLimit: 0,
+      explodeReason: null,
       fuseDuration: fuseDuration(room),
       bombHolderId: "",
       challenge: null,

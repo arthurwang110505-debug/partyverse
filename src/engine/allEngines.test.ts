@@ -18,6 +18,7 @@ import { CHAIN_GAME_ID } from "./wordChain";
 import { BRAIN_GAME_ID } from "./brainTeaser";
 import { FOLLOW_GAME_ID } from "./followMe";
 import { GEO_GAME_ID } from "./geoGuessr";
+import { ESTIMATION_GAME_ID } from "./estimation";
 
 function createMockRoom(gameId: string): Room<any> {
   return {
@@ -42,9 +43,9 @@ function createMockRoom(gameId: string): Room<any> {
   };
 }
 
-describe("All 18 Games Engine Registry", () => {
-  it("registers all 18 games as playable", () => {
-    expect(playableGameIds()).toHaveLength(18);
+describe("All 19 Games Engine Registry", () => {
+  it("registers all 19 games as playable", () => {
+    expect(playableGameIds()).toHaveLength(19);
     const ids = [
       "bombcountdown",
       WEREWOLF_GAME_ID,
@@ -64,6 +65,7 @@ describe("All 18 Games Engine Registry", () => {
       BRAIN_GAME_ID,
       FOLLOW_GAME_ID,
       GEO_GAME_ID,
+      ESTIMATION_GAME_ID,
     ];
     for (const id of ids) {
       expect(isPlayable(id)).toBe(true);
@@ -172,10 +174,11 @@ describe("Who Is Undercover Engine", () => {
     state.phase = "voting";
     room.gameState = state;
 
-    // All vote for undercover
+    // Everyone accuses the undercover (who cannot vote for themselves).
     let next = state;
     for (const id of Object.keys(room.players)) {
-      next = WhoIsUndercoverEngine.handlePlayerAction(room, id, { type: "vote", targetPlayerId: undercoverId });
+      const target = id === undercoverId ? civilianIds[0] : undercoverId;
+      next = WhoIsUndercoverEngine.handlePlayerAction(room, id, { type: "vote", targetPlayerId: target });
       room.gameState = next;
     }
 
@@ -298,10 +301,21 @@ describe("Real Battle Engine", () => {
     state.phase = "battle";
     // Place item directly on p1's position
     const p1Pos = state.positions["p1"];
-    state.items = [{ id: "star_1", x: p1Pos.x + 1, y: p1Pos.y, type: "star", points: 5 }];
+    // Plus far-off coins so the pickup does not trigger a random respawn next to p1.
+    state.items = [
+      { id: "star_1", x: p1Pos.x + 1, y: p1Pos.y, type: "star", points: 5 },
+      ...[0, 1, 2].map((i) => ({
+        id: `far_${i}`,
+        x: p1Pos.x > 50 ? 6 + i : 94 - i,
+        y: p1Pos.y > 50 ? 6 : 94,
+        type: "coin" as const,
+        points: 2,
+      })),
+    ];
+    state.settledAt = Date.now() - 100;
     room.gameState = state;
 
-    const next = RealBattleEngine.handlePlayerAction(room, "p1", { type: "move", dx: 0.1, dy: 0 });
+    const next = RealBattleEngine.handlePlayerAction(room, "p1", { type: "steer", dx: 0.1, dy: 0 });
     expect(next.currentScores["p1"]).toBe(5);
   });
 });

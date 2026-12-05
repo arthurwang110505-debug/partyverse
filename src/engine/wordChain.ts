@@ -1,6 +1,7 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 import { connectedParticipantIds } from "./participants";
 import { topScorers } from "./scoring";
+import { charsLink, linkModeFor, lookupWord, type LinkMode } from "./wordDictionary";
 
 export const CHAIN_GAME_ID = "wordchain";
 
@@ -15,22 +16,23 @@ export interface PendingWord {
 export interface ChainGameState {
   phase: ChainPhase;
   timeLeft: number;
-  /** The round clock parked while the table votes on an objection. */
+  /** The round clock parked while the table votes on a word the dictionary does not know. */
   roundTimeLeft?: number;
   currentRound: number;
   totalRounds: number;
   /** The confirmed chain head everyone must link from. */
   headWord: string;
-  /** Last character of `headWord` — the required first character. */
+  /** Last character of `headWord` — the required first character (or a homophone of it). */
   requiredChar: string;
   /** Every accepted (and seeded) word this round; duplicates are illegal. */
   chain: string[];
-  /** The word that just landed, awaiting the objection window. */
+  /** A word the dictionary does not know, waiting for the table vote. */
   pending: PendingWord | null;
+  /** Legacy objection window (rooms started before machine judging). Always 0 now. */
   objectionWindow: number;
-  /** Remaining round time at which the current objection window closes. */
   objectionClosesAt?: number;
   feedback?: string;
+  /** Legacy: objectors no longer exist. */
   objectors: string[];
   /** playerId -> true (valid) / false (invalid) while voting. */
   votes: Record<string, boolean>;
@@ -45,22 +47,18 @@ export interface SubmitWordAction {
   type: "submitWord";
   word: string;
 }
-export interface ObjectAction {
-  type: "object";
-}
 export interface VoteWordAction {
   type: "voteWord";
   valid: boolean;
 }
 
-export type ChainAction = SubmitWordAction | ObjectAction | VoteWordAction;
+export type ChainAction = SubmitWordAction | VoteWordAction;
 
-export const OBJECTION_SECONDS = 5;
-const VOTING_SECONDS = 4;
+export const VOTING_SECONDS = 5;
 const REVEAL_SECONDS = 3;
-const LINK_POINTS = 10;
-const OBJECT_POINTS = 5;
-const REJECT_PENALTY = 5;
+export const LINK_POINTS = 10;
+/** A word the table rejects costs its author this much (never below 0). */
+export const REJECT_PENALTY = 3;
 
 /**
  * Seed words used to open each round.
@@ -130,9 +128,14 @@ export function normalizeWord(raw: unknown): string {
   return typeof raw === "string" ? raw.normalize("NFKC").trim() : "";
 }
 
-export function isValidLink(word: string, requiredChar: string, used: string[]): boolean {
+/**
+ * Format and link rules the machine always enforces: 2–4 CJK characters,
+ * starting with the required character (or, in homophone modes, one that sounds
+ * the same), and not used earlier this round.
+ */
+export function isValidLink(word: string, requiredChar: string, used: string[], mode: LinkMode = "same"): boolean {
   if (!CJK_WORD.test(word)) return false;
-  if (word[0] !== requiredChar) return false;
+  if (!charsLink(word[0], requiredChar, mode)) return false;
   if (used.includes(word)) return false;
   return true;
 }
@@ -183,49 +186,47 @@ export const WordChainEngine: GameEngine<ChainGameState> = {
 
     if (act?.type === "submitWord") {
       if (state.phase !== "chaining") return state;
+      // Rooms from before machine judging may still hold a pending word: bank it.
+      const base = state.pending ? confirmPending(state) : state;
       const word = normalizeWord(act.word);
-      if (!isValidLink(word, requiredLinkChar(state), state.chain)) return state;
-      if (state.pending) {
-        // A faster word arrives before the window closes: bank the pending
-        // word, then put the new one under objection.
-        const confirmed = confirmPending(state);
+      if (!isValidLink(word, base.requiredChar, base.chain, linkModeFor(room.settings?.difficulty))) return state;
+      const pending = { word, playerId, id: base.wordSeq + 1 };
+      if (lookupWord(word) === "known") {
+        // In the dictionary: the machine accepts it on the spot.
         return {
-          ...confirmed,
-          chain: [...confirmed.chain, word],
-          pending: { word, playerId, id: confirmed.wordSeq + 1 },
-          wordSeq: confirmed.wordSeq + 1,
-          objectionWindow: OBJECTION_SECONDS,
-          objectionClosesAt: state.timeLeft - OBJECTION_SECONDS,
+          ...confirmPending({
+            ...base,
+            chain: [...base.chain, word],
+            pending,
+            wordSeq: pending.id,
+          }),
+          feedback: `「${word}」✓ 詞庫認證，+${LINK_POINTS} 分`,
+        };
+      }
+      // Not in the dictionary (slang, names, or made up): the table decides.
+      const eligible = voterIds(room, playerId);
+      if (!eligible.length) {
+        return {
+          ...confirmPending({
+            ...base,
+            chain: [...base.chain, word],
+            pending,
+            wordSeq: pending.id,
+          }),
+          feedback: `「${word}」沒有人能投票，直接算有效 +${LINK_POINTS} 分`,
         };
       }
       return {
-        ...state,
-        chain: [...state.chain, word],
-        pending: { word, playerId, id: state.wordSeq + 1 },
-        wordSeq: state.wordSeq + 1,
-        objectionWindow: OBJECTION_SECONDS,
-        objectionClosesAt: state.timeLeft - OBJECTION_SECONDS,
-      };
-    }
-
-    if (act?.type === "object") {
-      // Objecting is possible while the word is pending (chaining) AND while
-      // the table is already voting — objectors share the +5 reward.
-      const inWindow =
-        (state.phase === "chaining" && state.objectionWindow > 0) || (state.phase === "voting" && state.pending);
-      if (!inWindow || !state.pending) return state;
-      if (playerId === state.pending.playerId) return state;
-      if (state.objectors.includes(playerId)) return state;
-      if (state.phase === "voting") return { ...state, objectors: [...state.objectors, playerId] };
-      return {
-        ...state,
+        ...base,
         phase: "voting",
-        // Park the round clock so an upheld vote resumes exactly where the
-        // round left off, whether the word is upheld or rejected.
-        roundTimeLeft: state.timeLeft,
+        pending,
+        wordSeq: pending.id,
+        roundTimeLeft: base.timeLeft,
         timeLeft: VOTING_SECONDS,
-        objectors: [...state.objectors, playerId],
         votes: {},
+        objectionWindow: 0,
+        objectors: [],
+        feedback: `「${word}」不在詞庫裡，請大家投票`,
       };
     }
 
@@ -233,12 +234,12 @@ export const WordChainEngine: GameEngine<ChainGameState> = {
       if (state.phase !== "voting" || !state.pending) return state;
       if (playerId === state.pending.playerId) return state; // no voting for yourself
       if (state.votes[playerId] !== undefined || typeof act.valid !== "boolean") return state;
-      const votes = { ...state.votes, [playerId]: act.valid === true };
-      const next = { ...state, votes };
-      const eligible = connectedParticipantIds(room).filter((id) => id !== state.pending!.playerId);
-      const allVoted = eligible.every((id) => next.votes[id] !== undefined);
-      if (!allVoted) return next;
-      return resolveVotes(next);
+      const next = {
+        ...state,
+        votes: { ...state.votes, [playerId]: act.valid },
+      };
+      const allVoted = voterIds(room, state.pending.playerId).every((id) => next.votes[id] !== undefined);
+      return allVoted ? resolveVotes(next) : next;
     }
 
     return state;
@@ -249,24 +250,15 @@ export const WordChainEngine: GameEngine<ChainGameState> = {
     if (!state) return state;
 
     if (state.phase === "chaining") {
-      let next = state;
-      if (state.pending && state.objectionWindow > 0) {
-        const window = Math.max(
-          0,
-          state.timeLeft - 1 - (state.objectionClosesAt ?? state.timeLeft - state.objectionWindow),
-        );
-        if (window <= 0) next = confirmPending({ ...next, objectionWindow: 0 });
-        else next = { ...next, objectionWindow: window };
-      }
-      if (next.timeLeft > 1) {
-        return next === state ? { ...state, timeLeft: state.timeLeft - 1 } : { ...next, timeLeft: next.timeLeft - 1 };
-      }
-      // Every round ends, including empty rounds and already-confirmed chains.
-      return { ...confirmPending(next), phase: "round_reveal", timeLeft: REVEAL_SECONDS };
+      // A legacy pending word (pre machine judging) is simply banked.
+      const next = state.pending ? confirmPending({ ...state, objectionWindow: 0 }) : state;
+      if (next.timeLeft > 1) return { ...next, timeLeft: next.timeLeft - 1 };
+      // Every round ends, including empty rounds.
+      return { ...next, phase: "round_reveal", timeLeft: REVEAL_SECONDS };
     }
 
     if (state.phase === "voting") {
-      const eligible = connectedParticipantIds(room).filter((id) => id !== state.pending?.playerId);
+      const eligible = voterIds(room, state.pending?.playerId);
       if (eligible.every((id) => state.votes[id] !== undefined)) return resolveVotes(state);
       if (state.timeLeft > 1) return { ...state, timeLeft: state.timeLeft - 1 };
       return resolveVotes(state);
@@ -276,7 +268,13 @@ export const WordChainEngine: GameEngine<ChainGameState> = {
       if (state.timeLeft > 1) return { ...state, timeLeft: state.timeLeft - 1 };
       if (state.currentRound >= state.totalRounds) {
         const winnerIds = topScorers(state.currentScores);
-        return { ...state, phase: "result", timeLeft: 0, winnerId: winnerIds[0] ?? null, winnerIds };
+        return {
+          ...state,
+          phase: "result",
+          timeLeft: 0,
+          winnerId: winnerIds[0] ?? null,
+          winnerIds,
+        };
       }
       const head = starterWord(state.starterIndex + 1);
       const timer = room.settings?.timer ?? 20;
@@ -329,59 +327,71 @@ export const WordChainEngine: GameEngine<ChainGameState> = {
   },
 };
 
+function voterIds(room: Room<ChainGameState>, authorId: string | undefined): string[] {
+  return connectedParticipantIds(room).filter((id) => id !== authorId);
+}
+
 function confirmPending(state: ChainGameState): ChainGameState {
   if (!state.pending) return state;
   const { word, playerId } = state.pending;
   return {
     ...state,
-    feedback: `「${word}」確認有效，接詞者 +${LINK_POINTS} 分`,
+    feedback: `「${word}」有效，接詞者 +${LINK_POINTS} 分`,
     headWord: word,
     requiredChar: word[word.length - 1],
+    chain: state.chain.includes(word) ? state.chain : [...state.chain, word],
     pending: null,
     objectionWindow: 0,
     objectors: [],
-    currentScores: { ...state.currentScores, [playerId]: (state.currentScores[playerId] ?? 0) + LINK_POINTS },
+    currentScores: {
+      ...state.currentScores,
+      [playerId]: (state.currentScores[playerId] ?? 0) + LINK_POINTS,
+    },
   };
 }
 
+/**
+ * The table's verdict on a word the dictionary does not know: it stands with at
+ * least one 有效 vote and no more 無效 than 有效 votes. Silence is not consent.
+ */
 function resolveVotes(state: ChainGameState): ChainGameState {
-  const votes = Object.values(state.votes);
-  const invalid = votes.filter((v) => v === false).length;
-  const valid = votes.filter((v) => v === true).length;
-
-  if (invalid > valid && state.pending) {
-    // The table overrules the word.
-    const scores = { ...state.currentScores };
-    scores[state.pending.playerId] = Math.max(0, (scores[state.pending.playerId] ?? 0) - REJECT_PENALTY);
-    for (const id of state.objectors) scores[id] = (scores[id] ?? 0) + OBJECT_POINTS;
-    return {
-      ...state,
-      phase: "chaining",
-      timeLeft: state.roundTimeLeft ?? state.timeLeft,
-      chain: state.chain.filter((word) => word !== state.pending!.word),
-      feedback: `「${state.pending.word}」無效：接詞者扣 ${REJECT_PENALTY} 分（最低 0），異議者各 +${OBJECT_POINTS} 分`,
-      pending: null,
-      objectionWindow: 0,
-      objectors: [],
-      votes: {},
-      currentScores: scores,
-    };
-  }
-
-  // Valid (or a tie): the word stands and the round clock resumes.
-  const confirmed = state.pending ? confirmPending(state) : state;
-  return {
-    ...confirmed,
-    phase: "chaining",
-    timeLeft: confirmed.roundTimeLeft ?? confirmed.timeLeft,
+  const resume = {
+    phase: "chaining" as const,
+    timeLeft: state.roundTimeLeft ?? state.timeLeft,
+    votes: {},
     objectionWindow: 0,
     objectors: [],
-    votes: {},
+  };
+  if (!state.pending) return { ...state, ...resume };
+  const votes = Object.values(state.votes);
+  const valid = votes.filter((v) => v === true).length;
+  const invalid = votes.length - valid;
+  if (valid >= 1 && valid >= invalid) {
+    return {
+      ...confirmPending(state),
+      ...resume,
+      feedback: `「${state.pending.word}」大家投票通過，+${LINK_POINTS} 分`,
+    };
+  }
+  const author = state.pending.playerId;
+  return {
+    ...state,
+    ...resume,
+    pending: null,
+    feedback: `「${state.pending.word}」沒通過投票，接詞者扣 ${REJECT_PENALTY} 分（最低 0）`,
+    currentScores: {
+      ...state.currentScores,
+      [author]: Math.max(0, (state.currentScores[author] ?? 0) - REJECT_PENALTY),
+    },
   };
 }
 
-/** Pending words are the next visible link; both clients and engine use this rule. */
+/**
+ * The character the next word must link to. A word under vote is not accepted
+ * yet, so it never moves the link; only a legacy pending word (rooms from before
+ * machine judging) still does.
+ */
 export function requiredLinkChar(state: ChainGameState): string {
-  const word = state.pending?.word;
+  const word = state.phase === "chaining" ? state.pending?.word : undefined;
   return word ? word[word.length - 1] : state.requiredChar;
 }

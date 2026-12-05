@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
-import { normalizeWord, isValidLink, requiredLinkChar } from "@/engine/wordChain";
+import { normalizeWord, isValidLink, requiredLinkChar, VOTING_SECONDS } from "@/engine/wordChain";
+import { homophoneExamples, linkModeFor, LINK_MODE_LABELS } from "@/engine/wordDictionary";
+import { useWordDictionary } from "@/hooks/useWordDictionary";
 import type { ChainGameState } from "@/engine/wordChain";
 import { useToast } from "@/providers/ToastProvider";
 import { PlayShell } from "@/components/game/PlayShell";
@@ -16,7 +18,8 @@ export default function PlayWordChain() {
   const { toast } = useToast();
   const state = room?.gameState as ChainGameState | undefined;
   const [word, setWord] = useState("");
-  const [pendingAction, setPendingAction] = useState<"submit" | "object" | "vote" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"submit" | "vote" | null>(null);
+  const dictionary = useWordDictionary();
 
   // Fresh round, fresh input.
   const roundKey = state ? `${state.phase}-${state.currentRound}-${state.pending?.word ?? state.headWord}` : "idle";
@@ -29,10 +32,14 @@ export default function PlayWordChain() {
   if (!state || !player) return null;
   const myPending = state.pending?.playerId === player.id;
   const requiredChar = requiredLinkChar(state);
-  const localValid = isValidLink(normalizeWord(word), requiredChar, state.chain);
+  const linkMode = linkModeFor(room?.settings.difficulty);
+  const examples = dictionary === "ready" ? homophoneExamples(requiredChar, linkMode) : [];
+  const localValid = isValidLink(normalizeWord(word), requiredChar, state.chain, linkMode);
+  // Words are judged by the submitter's own copy of the dictionary: wait for it.
+  const dictionaryReady = dictionary !== "loading";
   const voted = state.votes[player.id] !== undefined;
 
-  const run = async (kind: "submit" | "object" | "vote", action: Record<string, unknown>) => {
+  const run = async (kind: "submit" | "vote", action: Record<string, unknown>) => {
     if (pendingAction) return;
     vibrate(20);
     setPendingAction(kind);
@@ -58,28 +65,12 @@ export default function PlayWordChain() {
               {state.pending?.word ?? state.headWord}
             </p>
             <p className="mt-2 text-sm font-bold text-emerald-300">用「{requiredChar}」開頭接 2-4 個字的詞</p>
-
-            {state.pending && !myPending && state.objectionWindow > 0 && (
-              <div className="mt-4 w-full max-w-xs rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3">
-                <p className="text-sm text-amber-200">
-                  待確認：「{state.pending.word}」· 異議倒數 {state.objectionWindow}s
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void run("object", { type: "object" })}
-                  disabled={pendingAction === "object"}
-                  className="mt-2 w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-black text-black transition-transform active:scale-95 disabled:opacity-50"
-                >
-                  ⚠️ 我要異議
-                </button>
-              </div>
-            )}
-            {myPending && (
-              <p className="mt-4 w-full max-w-xs rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-3 text-sm font-bold text-emerald-300">
-                你的詞「{state.pending!.word}」待確認中（{state.objectionWindow}s）
+            {linkMode !== "same" && (
+              <p className="mt-1 text-xs text-white/55">
+                {LINK_MODE_LABELS[linkMode]}
+                {examples.length > 0 && `：${examples.join("、")}…`}
               </p>
             )}
-
             <div className="mt-5 flex w-full max-w-xs flex-col gap-2.5">
               <input
                 type="text"
@@ -88,35 +79,69 @@ export default function PlayWordChain() {
                 enterKeyHint="send"
                 value={word}
                 onChange={(e) => setWord(e.target.value)}
+                onKeyDown={(e) => {
+                  // The keyboard's 送出 key; ignore Enter while an IME is still composing.
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  if (localValid && dictionaryReady)
+                    void run("submit", {
+                      type: "submitWord",
+                      word: normalizeWord(word),
+                    });
+                }}
                 placeholder={`${requiredChar}__`}
                 aria-label="輸入接龍詞"
                 className="w-full rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 text-center text-2xl font-black tracking-widest text-white placeholder:text-white/30 focus:border-emerald-300 focus:outline-none"
               />
               <button
                 type="button"
-                onClick={() => void run("submit", { type: "submitWord", word: normalizeWord(word) })}
-                disabled={!localValid || pendingAction === "submit"}
+                onClick={() =>
+                  void run("submit", {
+                    type: "submitWord",
+                    word: normalizeWord(word),
+                  })
+                }
+                disabled={!localValid || !dictionaryReady || pendingAction === "submit"}
                 className={cn(
                   "w-full rounded-2xl px-4 py-3.5 text-lg font-black transition-all active:scale-95",
-                  localValid ? "bg-emerald-400 text-black" : "bg-white/10 text-white/40",
+                  localValid && dictionaryReady ? "bg-emerald-400 text-black" : "bg-white/10 text-white/40",
                 )}
               >
-                搶接！
+                {dictionaryReady ? "搶接！" : "詞庫載入中…"}
               </button>
+              <p className="text-[11px] leading-relaxed text-white/45">
+                {dictionary === "failed"
+                  ? "詞庫載入失敗：這台手機送出的詞都會交給大家投票。"
+                  : "詞庫裡有的詞立刻算分；詞庫沒收錄的（流行語、人名…）交給大家投票。"}
+              </p>
             </div>
 
             <div className="mt-4">
-              <RoundTimer timeLeft={state.timeLeft} total={room?.settings.timer ?? 20} endLabel="回合結束" compact haptic />
+              <RoundTimer
+                timeLeft={state.timeLeft}
+                total={room?.settings.timer ?? 20}
+                endLabel="回合結束"
+                compact
+                haptic
+              />
             </div>
+            <p className="mt-3 text-[10px] text-white/30">
+              詞庫：
+              <a href="https://cc-cedict.org/" target="_blank" rel="noreferrer" className="underline">
+                CC-CEDICT
+              </a>
+              （CC BY-SA 4.0）
+            </p>
           </>
         )}
 
         {state.phase === "voting" && state.pending && (
           <>
-            <p className="text-sm font-bold text-amber-300">全場投票中</p>
+            <p className="text-sm font-bold text-amber-300">詞庫裡沒有這個詞，全場投票</p>
             <p className="mt-2 text-4xl font-black tracking-widest text-white">{state.pending.word}</p>
             <p className="mt-2 text-sm text-white/60">
-              這個詞有效嗎？{myPending ? "（你自己不能投票）" : "投出你的判斷！"}
+              這是真的詞嗎？
+              {myPending ? "（你自己不能投票）" : "至少要有 1 票有效、且有效票不少於無效票才算。"}
             </p>
             <div className="mt-6 grid w-full max-w-xs grid-cols-2 gap-3">
               <button
@@ -142,7 +167,7 @@ export default function PlayWordChain() {
               </p>
             )}
             <div className="mt-5">
-              <RoundTimer timeLeft={state.timeLeft} total={4} endLabel="截止" compact haptic />
+              <RoundTimer timeLeft={state.timeLeft} total={VOTING_SECONDS} endLabel="截止" compact haptic />
             </div>
           </>
         )}

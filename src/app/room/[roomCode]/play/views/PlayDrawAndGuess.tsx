@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { Eraser, Pencil, Undo2, Trash2 } from "lucide-react";
 import { useRoom } from "@/providers/RoomContext";
 import { useToast } from "@/providers/ToastProvider";
 import {
+  BRUSH_WIDTHS,
+  CANVAS_BG,
   DRAW_COLORS,
+  ERASER_WIDTHS,
   MAX_STROKES,
   MAX_STROKE_POINTS,
   drawHint,
@@ -23,22 +26,13 @@ import { cn } from "@/lib/utils";
 import { screenNoun } from "@/lib/hostMode";
 
 const COLORS = ["白色", "紅色", "藍色", "綠色", "黃色", "粉紅色", "紫色", "橘色"];
-const BRUSHES = [
-  { label: "細", width: 3 },
-  { label: "中", width: 6 },
-  { label: "粗", width: 12 },
-];
+const SIZE_LABELS = ["細", "中", "粗"];
 /** Stream interval — longer than before so RTDB sees fewer partial strokes. */
 const STREAM_MS = 140;
 /** Min distance (canvas units) before appending a point — drops micro-jitter. */
 const MIN_POINT_DIST = 3.5;
 
-const DRAWER_TIPS = [
-  "畫輪廓，別寫字！",
-  "從最大形狀開始",
-  "用顏色區分部件",
-  "留白也是重點",
-];
+const DRAWER_TIPS = ["畫輪廓，別寫字！", "從最大形狀開始", "用顏色區分部件", "留白也是重點"];
 interface ActiveStroke {
   stroke: StrokeLine;
   version: number;
@@ -52,7 +46,8 @@ export default function PlayDrawAndGuess() {
   const [guessInput, setGuessInput] = useState("");
   const [pendingGuess, setPendingGuess] = useState(false);
   const [color, setColor] = useState(DRAW_COLORS[0]);
-  const [width, setWidth] = useState(6);
+  const [sizeIndex, setSizeIndex] = useState(1);
+  const [erasing, setErasing] = useState(false);
   const [liveStroke, setLiveStroke] = useState<StrokeLine | null>(null);
   const [syncing, setSyncing] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -90,8 +85,7 @@ export default function PlayDrawAndGuess() {
   const canDraw = drawing && amDrawer && state.strokes.length < MAX_STROKES;
   const lastGuess = state.guesses[player.id];
   const promptWord = state.prompt?.word ?? "";
-  const promptCategory =
-    state.prompt?.category || (state as { promptCategory?: string }).promptCategory || "";
+  const promptCategory = state.prompt?.category || (state as { promptCategory?: string }).promptCategory || "";
   const promptLen = Array.from(promptWord).length;
 
   const flush = (current: ActiveStroke) => {
@@ -127,8 +121,8 @@ export default function PlayDrawAndGuess() {
     const stroke: StrokeLine = {
       id: `${player.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       revision: 1,
-      color,
-      width,
+      color: erasing ? CANVAS_BG : color,
+      width: (erasing ? ERASER_WIDTHS : BRUSH_WIDTHS)[sizeIndex],
       points: coords(e),
     };
     active.current = { stroke, version: state.canvasVersion, submit: submitAction };
@@ -213,88 +207,21 @@ export default function PlayDrawAndGuess() {
         )}
         {drawing && (
           <>
-            <header className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center">
-              {amDrawer ? (
-                <>
-                  <p className="text-xs text-pink-200">
-                    只有你看到的題目 · {promptCategory || "題目"}
-                    <span className="ml-2 rounded-full border border-pink-400/30 bg-pink-500/10 px-2 py-0.5 text-[10px] text-pink-100">
-                      {DRAWER_TIPS[state.currentRound % DRAWER_TIPS.length]}
-                    </span>
-                  </p>
-                  <h2 className="mt-1 text-2xl font-black">{promptWord || "？"}</h2>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm text-white/70">
-                    提示：{promptCategory} · {promptLen || "?"} 個字
-                  </p>
-                  <p className="mt-2 text-2xl tracking-widest text-pink-200">
-                    {drawHint(state, room.settings.difficulty)}
-                  </p>
-                </>
-              )}
-            </header>
             {amDrawer ? (
-              <>
-                <div className="flex gap-1 overflow-x-auto pb-1" aria-label="畫筆顏色">
-                  {DRAW_COLORS.map((c, index) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-label={COLORS[index]}
-                      aria-pressed={color === c}
-                      onClick={() => setColor(c)}
-                      className={cn(
-                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border",
-                        color === c ? "border-white bg-white/15" : "border-transparent",
-                      )}
-                    >
-                      <span className="h-6 w-6 rounded-full border border-white/20" style={{ backgroundColor: c }} />
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex gap-1">
-                    {BRUSHES.map((b) => (
-                      <button
-                        key={b.width}
-                        type="button"
-                        aria-pressed={width === b.width}
-                        onClick={() => setWidth(b.width)}
-                        className={cn(
-                          "h-11 min-w-11 rounded-xl px-3 text-sm",
-                          width === b.width ? "bg-white/20 font-bold" : "bg-white/5 text-white/60",
-                        )}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label="復原上一筆"
-                      disabled={!state.strokes.length || !!active.current || syncing > 0}
-                      onClick={() => void tool("undoStroke")}
-                    >
-                      <RotateCcw className="h-5 w-5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label="清除全畫布"
-                      disabled={!state.strokes.length || !!active.current || syncing > 0}
-                      onClick={() => setConfirmClear(true)}
-                    >
-                      <Trash2 className="h-5 w-5" />
-                    </Button>
-                  </div>
-                </div>
+              <div className="-mt-2 space-y-2">
+                <header className="flex items-center justify-between gap-2 rounded-xl border border-pink-400/30 bg-pink-500/10 px-3 py-1.5">
+                  <span className="shrink-0 text-[11px] text-pink-200">{promptCategory || "題目"}</span>
+                  <h2 className="truncate text-xl font-black">{promptWord || "？"}</h2>
+                  <span className="shrink-0 text-[10px] text-pink-100/70">
+                    {DRAWER_TIPS[state.currentRound % DRAWER_TIPS.length]}
+                  </span>
+                </header>
                 <DrawingCanvas
                   aria-label="繪畫畫布"
-                  className="aspect-square w-full touch-none select-none rounded-2xl border-2 border-white/20 bg-slate-950"
+                  className={cn(
+                    "aspect-square w-full touch-none select-none rounded-2xl border-2",
+                    erasing ? "cursor-cell border-amber-300/60" : "cursor-crosshair border-white/20",
+                  )}
                   strokes={state.strokes}
                   liveStroke={liveStroke}
                   onPointerDown={pointerDown}
@@ -302,15 +229,118 @@ export default function PlayDrawAndGuess() {
                   onPointerUp={pointerUp}
                   onPointerCancel={pointerUp}
                 />
-                <p className="text-center text-xs text-white/60">
+                <div className="flex items-stretch gap-1.5" role="toolbar" aria-label="畫筆工具">
+                  <div className="flex rounded-xl bg-white/5 p-0.5">
+                    <button
+                      type="button"
+                      aria-label="畫筆"
+                      aria-pressed={!erasing}
+                      onClick={() => setErasing(false)}
+                      className={cn(
+                        "flex h-12 w-11 items-center justify-center rounded-lg",
+                        !erasing ? "bg-white/20 text-white" : "text-white/50",
+                      )}
+                    >
+                      <Pencil className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="橡皮擦"
+                      aria-pressed={erasing}
+                      onClick={() => setErasing(true)}
+                      className={cn(
+                        "flex h-12 w-11 items-center justify-center rounded-lg",
+                        erasing ? "bg-amber-300/30 text-amber-100" : "text-white/50",
+                      )}
+                    >
+                      <Eraser className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-1 justify-center rounded-xl bg-white/5 p-0.5" aria-label="粗細">
+                    {SIZE_LABELS.map((label, index) => {
+                      const dot = Math.max(
+                        4,
+                        Math.round((erasing ? ERASER_WIDTHS : BRUSH_WIDTHS)[index] / (erasing ? 1.7 : 1)),
+                      );
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-label={`${label}${erasing ? "橡皮擦" : "畫筆"}`}
+                          aria-pressed={sizeIndex === index}
+                          onClick={() => setSizeIndex(index)}
+                          className={cn(
+                            "flex h-12 flex-1 items-center justify-center rounded-lg",
+                            sizeIndex === index ? "bg-white/20" : "",
+                          )}
+                        >
+                          <span
+                            className={cn("block rounded-full", erasing && "border border-dashed border-white/70")}
+                            style={{ width: dot, height: dot, backgroundColor: erasing ? "transparent" : color }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="復原上一筆"
+                    disabled={!state.strokes.length || !!active.current}
+                    onClick={() => void tool("undoStroke")}
+                    className="flex h-[52px] min-w-[64px] flex-col items-center justify-center rounded-xl bg-sky-500/25 text-sky-100 active:bg-sky-500/40 disabled:opacity-35"
+                  >
+                    <Undo2 className="h-5 w-5" />
+                    <span className="text-[10px] font-bold">復原</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="清除全畫布"
+                    disabled={!state.strokes.length || !!active.current}
+                    onClick={() => setConfirmClear(true)}
+                    className="flex h-[52px] w-11 items-center justify-center rounded-xl bg-white/5 text-white/60 disabled:opacity-35"
+                  >
+                    <Trash2 className="h-5 w-5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-8 gap-1" aria-label="畫筆顏色">
+                  {DRAW_COLORS.map((c, index) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={COLORS[index]}
+                      aria-pressed={!erasing && color === c}
+                      onClick={() => {
+                        setColor(c);
+                        setErasing(false);
+                      }}
+                      className={cn(
+                        "flex h-11 items-center justify-center rounded-xl border-2",
+                        !erasing && color === c ? "border-white bg-white/15" : "border-transparent",
+                      )}
+                    >
+                      <span className="h-7 w-7 rounded-full border border-white/25" style={{ backgroundColor: c }} />
+                    </button>
+                  ))}
+                </div>
+                <p className="text-center text-[11px] text-white/50">
                   {state.strokes.length >= MAX_STROKES
                     ? "畫布已滿，請復原或清除後繼續。"
                     : syncing
                       ? "正在同步畫筆…"
-                      : `邊畫邊同步到${screenNoun(room)} · 可在畫布外放開手指`}
+                      : `邊畫邊同步到${screenNoun(room)} · 已畫 ${state.strokes.length} 筆`}
                 </p>
-              </>
-            ) : solved ? (
+              </div>
+            ) : (
+              <header className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center">
+                <p className="text-sm text-white/70">
+                  提示：{promptCategory} · {promptLen || "?"} 個字
+                </p>
+                <p className="mt-2 text-2xl tracking-widest text-pink-200">
+                  {drawHint(state, room.settings.difficulty)}
+                </p>
+              </header>
+            )}
+            {amDrawer ? null : solved ? (
               <section
                 className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-6 text-center"
                 role="status"

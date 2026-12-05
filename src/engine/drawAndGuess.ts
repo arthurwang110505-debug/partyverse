@@ -59,6 +59,10 @@ export interface StrokeLine {
 export const MAX_STROKES = 200;
 export const MAX_STROKE_POINTS = 1024;
 export const DRAW_COLORS = ["#ffffff", "#ef4444", "#3b82f6", "#10b981", "#eab308", "#ec4899", "#8b5cf6", "#f97316"];
+/** The canvas background (slate-950). The eraser paints in this color. */
+export const CANVAS_BG = "#020617";
+export const BRUSH_WIDTHS = [3, 6, 12];
+export const ERASER_WIDTHS = [12, 24, 40];
 export interface DrawGameState {
   phase: DrawPhase;
   currentRound: number;
@@ -120,17 +124,13 @@ export function normalizeGuess(value: string): string {
     .toLocaleLowerCase()
     .replace(/[\s\p{P}\p{Cf}]/gu, "");
 }
-export function drawHint(
-  state: DrawGameState & { promptLength?: number },
-  difficulty = "easy",
-): string {
+export function drawHint(state: DrawGameState & { promptLength?: number }, difficulty = "easy"): string {
   const word = state.prompt?.word ?? "";
   const length = word ? Array.from(word).length : Number(state.promptLength) || 0;
   if (length <= 0) return "● ● ●";
   const letters = word ? Array.from(word) : Array.from({ length }, () => "");
   const hintAt = difficulty === "easy" ? state.drawDuration / 2 : state.drawDuration / 4;
-  const revealFirst =
-    Boolean(word) && difficulty !== "hard" && state.timeLeft <= hintAt && letters.length > 1;
+  const revealFirst = Boolean(word) && difficulty !== "hard" && state.timeLeft <= hintAt && letters.length > 1;
   return letters.map((letter, i) => (i === 0 && revealFirst ? letter : "●")).join(" ");
 }
 export function strokePath(points: number[]): string {
@@ -222,7 +222,9 @@ export const DrawAndGuessEngine: GameEngine<DrawGameState> = {
         line.revision > 100000
       )
         return state;
-      if (!DRAW_COLORS.includes(line.color) || ![3, 6, 12].includes(line.width)) return state;
+      const brush = DRAW_COLORS.includes(line.color) && BRUSH_WIDTHS.includes(line.width);
+      const eraser = line.color === CANVAS_BG && ERASER_WIDTHS.includes(line.width);
+      if (!brush && !eraser) return state;
       if (
         !Array.isArray(line.points) ||
         line.points.length < 2 ||

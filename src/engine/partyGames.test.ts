@@ -29,7 +29,7 @@ describe("whoisundercoveragent: tie and offline rules", () => {
   // display-only seat so "everyone voted" never waits on the TV.
   const engine = getGameEngine("whoisundercoveragent")!;
 
-  it("a tied vote eliminates nobody instead of picking an arbitrary victim", () => {
+  it("a tied vote eliminates nobody yet: the tied players face a runoff", () => {
     const room = testRoom("whoisundercoveragent", 4) as unknown as Room<UndercoverGameState>;
     const state = engine.createGame(room);
     room.gameState = { ...state, phase: "voting", votes: {} };
@@ -43,9 +43,10 @@ describe("whoisundercoveragent: tie and offline rules", () => {
     room.gameState = next;
     next = engine.handlePlayerAction(room, "p4", { type: "vote", targetPlayerId: "p3" });
 
-    expect(next.phase).toBe("eliminated");
+    expect(next.phase).toBe("voting");
     expect(next.lastVotedOutId).toBeNull();
     expect(next.eliminatedPlayerIds).toEqual([]);
+    expect([...next.runoffIds].sort()).toEqual(["p2", "p3"]);
   });
 
   it("forces an end when the only connected seat left is the spy", () => {
@@ -93,8 +94,8 @@ describe("whoisundercoveragent: tie and offline rules", () => {
 });
 
 describe("mysteryroom: cases, hints and wrong codes", () => {
-  it("ships five solvable cases and picks one at random", () => {
-    expect(MYSTERY_CASES).toHaveLength(5);
+  it("ships eight solvable cases and picks one at random", () => {
+    expect(MYSTERY_CASES).toHaveLength(8);
     const ids = new Set<string>();
     for (let i = 0; i < 40; i++) {
       const room = testRoom("mysteryroom", 4) as unknown as Room<MysteryGameState>;
@@ -107,7 +108,7 @@ describe("mysteryroom: cases, hints and wrong codes", () => {
         if (id !== "tv") expect(state.playerClues[id]).toBeDefined();
       }
     }
-    // With 5 cases and 40 runs, effectively always more than one case shows up.
+    // With 8 cases and 40 runs, effectively always more than one case shows up.
     expect(ids.size).toBeGreaterThan(1);
   });
 
@@ -255,14 +256,18 @@ describe("realbattle: body checks and the mega star", () => {
   it("knocks an opponent back on a body check without scoring", () => {
     const room = battleRoom();
     const state = room.gameState;
-    // Park p2 8% ahead of p1 on the same row: p1's 6% step closes to 2%
-    // (inside the bump radius) and rams p2 forward.
-    const p1 = state.positions["p1"];
+    // Park p2 8% ahead of p1 on the same row, p1 charging right at full tilt:
+    // half a second later p1 has closed the gap and rammed the standing p2.
+    const p1 = { ...state.positions["p1"], x: 30, y: 50 };
+    state.positions["p1"] = { ...p1, dx: 1, dy: 0 };
     state.positions["p2"] = { ...p1, x: p1.x + 8, y: p1.y, score: 0 };
+    state.positions["p3"] = { x: 50, y: 90, score: 0 };
+    state.positions["p4"] = { x: 90, y: 10, score: 0 };
     state.items = [];
+    state.settledAt = Date.now() - 500;
     room.gameState = state;
 
-    const next = RealBattleEngine.handlePlayerAction(room, "p1", { type: "move", dx: 1, dy: 0 });
+    const next = RealBattleEngine.handlePlayerAction(room, "p1", { type: "steer", dx: 0, dy: 0 });
     const p2 = next.positions["p2"];
     // p2 must end up shoved further right than its starting spot.
     expect(p2.x).toBeGreaterThan(p1.x + 8 + 1);
@@ -280,19 +285,23 @@ describe("realbattle: body checks and the mega star", () => {
     expect(mega.type).toBe("mega");
     expect(mega.points).toBe(10);
 
-    // Walk p1 straight onto it until the mega star itself is gone. (Other
-    // items may respawn along the way; only p1 moves, so only p1 can take it.)
-    room.gameState = next;
+    // Steer p1 straight at it, a quarter second at a time, until the mega star
+    // itself is gone. Everyone else is parked far away in a corner.
+    const others = { x: 95, y: 95, score: 0 };
+    next.positions = { p1: next.positions["p1"], p2: others, p3: { ...others, x: 5 }, p4: { ...others, y: 5 } };
     let moved = next;
     for (let i = 0; i < 40 && moved.items.some((it) => it.id === mega.id); i++) {
       const pos = moved.positions["p1"];
-      const dx = Math.sign(mega.x - pos.x) * (Math.abs(mega.x - pos.x) > 3 ? 1 : 0);
-      const dy = Math.sign(mega.y - pos.y) * (Math.abs(mega.y - pos.y) > 3 ? 1 : 0);
-      // Inside 3% on both axes means inside the 8% pickup radius: the
-      // (0,0) move still runs the collision check and collects the star.
-      moved = RealBattleEngine.handlePlayerAction(room, "p1", { type: "move", dx, dy });
-      room.gameState = moved;
+      const len = Math.hypot(mega.x - pos.x, mega.y - pos.y) || 1;
+      room.gameState = { ...moved, settledAt: Date.now() - 250 };
+      moved = RealBattleEngine.handlePlayerAction(room, "p1", {
+        type: "steer",
+        dx: (mega.x - pos.x) / len,
+        dy: (mega.y - pos.y) / len,
+      });
     }
+    room.gameState = { ...moved, settledAt: Date.now() - 250 };
+    moved = RealBattleEngine.handlePlayerAction(room, "p1", { type: "steer", dx: 0, dy: 0 });
     expect(moved.items.some((it) => it.id === mega.id)).toBe(false);
     expect(moved.currentScores["p1"]).toBeGreaterThanOrEqual(10);
   });
@@ -319,7 +328,10 @@ describe("fireworkmaster: hand-drawn designs", () => {
       Awaited<ReturnType<typeof FireworkMasterEngine.createGame>>
     >;
     room.gameState = FireworkMasterEngine.createGame(room);
-    const empty = FireworkMasterEngine.handlePlayerAction(room, "p1", { type: "submitDesign", design: { strokes: [] } });
+    const empty = FireworkMasterEngine.handlePlayerAction(room, "p1", {
+      type: "submitDesign",
+      design: { strokes: [] },
+    });
     expect(empty.designs["p1"]).toBeUndefined();
     room.gameState = { ...room.gameState, timeLeft: 1 };
     const shown = FireworkMasterEngine.updateGameState(room);

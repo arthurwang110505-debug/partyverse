@@ -11,6 +11,10 @@ export interface GameSettingsProfile {
   defaultRounds: number;
   maxRounds: number;
   hasDifficulty: boolean;
+  /** Game-specific names for the three difficulty buttons (default 輕鬆／普通／挑戰). */
+  difficultyLegend?: string;
+  difficultyLabels?: [string, string, string];
+  difficultyHint?: string;
   hasTimer: boolean;
 }
 
@@ -29,7 +33,7 @@ const BASE: GameSettingsProfile = {
 const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
   bombcountdown: {
     timerLabel: "炸彈引信秒數",
-    timerHint: "答對傳給下一人，引信不重置；難度越高、淘汰越多人，引信越短。",
+    timerHint: "答對傳給下一人，引信不重置；每人另有持有限時，不能拖到最後才丟。難度越高、淘汰越多人，引信越短。",
     timerMin: 8,
     defaultTimer: 20,
     maxRounds: 5,
@@ -129,7 +133,11 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
   },
   wordchain: {
     timerLabel: "接龍秒數",
-    timerHint: "每回合限時接龍；時間到換新詞，沒有答案也會進入下一回合。",
+    timerHint: "每回合限時接龍；時間到換新詞，沒有答案也會進入下一回合。詞庫查不到的詞投票時，回合時間會暫停。",
+    hasDifficulty: true,
+    difficultyLegend: "接龍規則",
+    difficultyLabels: ["同音可接", "同音同調", "必須同字"],
+    difficultyHint: "同音可接：心→新、欣、信都算（不分聲調）；同音同調：心→新、欣；必須同字：心→心。",
     timerMin: 10,
     timerMax: 60,
     defaultTimer: 20,
@@ -148,10 +156,10 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
   },
   followme: {
     timerLabel: "每題反應秒數",
-    timerHint: "每個指令的作答時間，後面指令會自動越出越快。",
-    timerMin: 2,
-    timerMax: 6,
-    defaultTimer: 4,
+    timerHint: "每個指令做動作的時間，後面指令會自動越出越快（最少 3 秒）。",
+    timerMin: 3,
+    timerMax: 8,
+    defaultTimer: 5,
     roundsLabel: "指令數",
     defaultRounds: 24,
     maxRounds: 40,
@@ -165,6 +173,21 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
     roundsLabel: "地點數",
     defaultRounds: 5,
     maxRounds: 10,
+  },
+  estimation: {
+    timerLabel: "每題作答秒數",
+    timerHint: "全員送出後會提早揭曉。題目數字很大，給大家一點時間想。",
+    timerMin: 10,
+    timerMax: 60,
+    defaultTimer: 25,
+    roundsLabel: "題數",
+    defaultRounds: 8,
+    maxRounds: 20,
+    hasDifficulty: true,
+    difficultyLegend: "計分標準",
+    difficultyLabels: ["寬鬆", "普通", "嚴格"],
+    difficultyHint:
+      "差幾倍就 0 分：寬鬆差 10 倍、普通差 5 倍、嚴格差 3 倍；年份題依題目的誤差範圍調整。最接近的人每題另加 20 分。",
   },
 };
 export function gameSettingsProfile(gameId: string): GameSettingsProfile {

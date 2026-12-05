@@ -5,7 +5,7 @@ import { engineRoom } from "@/engine/participants";
 import { useEffect, useState } from "react";
 import { useRoom } from "@/providers/RoomContext";
 import { useGameViewState } from "@/hooks/useGameViewState";
-import { maskCode, MAX_HINTS, WRONG_CODE_PENALTY, type MysteryGameState } from "@/engine/mysteryRoom";
+import { HINT_TIME_PENALTY, maskCode, MAX_HINTS, WRONG_CODE_PENALTY, type MysteryGameState } from "@/engine/mysteryRoom";
 import { HostGameControls } from "@/components/game/HostGameControls";
 import { HostShell } from "@/components/game/HostShell";
 import { PlayerChip } from "@/components/game/PlayerChip";
@@ -93,7 +93,7 @@ export default function HostMysteryRoom() {
               )}
             </div>
             <p className="mb-6 text-sm text-white/60">
-              線索分散在每位玩家的手機上，請大家互相交流、拼湊出逃生密碼！答錯 -{WRONG_CODE_PENALTY} 秒，提示 -10 秒（{state.hintsUsed ?? 0}/{MAX_HINTS} 已用）。
+              線索分散在每位玩家的手機上，請大家互相交流、拼湊出逃生密碼！答錯 -{WRONG_CODE_PENALTY} 秒，提示 -{HINT_TIME_PENALTY} 秒（{state.hintsUsed ?? 0}/{MAX_HINTS} 已用）。
             </p>
 
             {/* Who holds which clue, so the table can keep track of the talk. */}

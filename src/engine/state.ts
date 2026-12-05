@@ -10,7 +10,7 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
     maps: ["picks", "roundDeltas", "soloWins", "coalHits"],
   },
   aibullshit: { arrays: ["options", "usedPromptIds"], maps: ["submissions", "votes", "doneIds"] },
-  whoisundercoveragent: { arrays: ["eliminatedPlayerIds"], maps: ["playerWords", "votes"] },
+  whoisundercoveragent: { arrays: ["eliminatedPlayerIds", "runoffIds"], maps: ["playerWords", "votes"] },
   song3seconds: { arrays: ["songOrder", "usedPromptIds"], maps: ["playerAnswers", "answerTimes"] },
   kingtonight: { arrays: ["challengeOrder"], maps: ["playerInputs"] },
   fireworkmaster: { arrays: [], maps: ["designs", "votes", "voteCounts"] },
@@ -19,14 +19,21 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
     maps: ["guesses", "roundScores"],
   },
   realbattle: { arrays: ["items"], maps: ["positions"] },
-  mysteryroom: { arrays: [], maps: ["playerClues"] },
-  musicalchairs: { arrays: ["survivors", "eliminatedPlayerIds"], maps: ["sitOrder", "sitAt"] },
+  mysteryroom: { arrays: ["usedPromptIds"], maps: ["playerClues"] },
+  musicalchairs: {
+    arrays: ["survivors", "eliminatedPlayerIds", "roundEliminatedIds"],
+    maps: ["sitOrder", "sitAt", "falseStarts", "roundPoints"],
+  },
   whackmoles: { arrays: ["spawns"], maps: ["hits", "misses", "streaks", "stunnedUntil", "totalHits"] },
   simonsays: { arrays: ["outThisRound", "maxedOut"], maps: ["playerProgress"] },
   wordchain: { arrays: ["chain", "objectors"], maps: ["votes"] },
   brainteaser: { arrays: ["options", "riddleOrder", "usedPromptIds"], maps: ["answers", "roundPoints", "correctAt"] },
   followme: { arrays: [], maps: ["answers", "roundPoints", "streaks"] },
   geoguessr: { arrays: ["locationOrder", "usedPromptIds"], maps: ["guesses", "distances", "roundPoints"] },
+  estimation: {
+    arrays: ["questionOrder", "usedPromptIds", "closestIds"],
+    maps: ["guesses", "guessed", "roundPoints"],
+  },
 };
 export function arrayValue(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.filter((item) => item != null);

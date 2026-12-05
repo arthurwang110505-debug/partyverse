@@ -69,8 +69,6 @@ function fullState<T = Record<string, unknown>>(room: Room): T {
   return hydrateGameState(room.gameState as Record<string, unknown>, room.privateHost ?? null) as T;
 }
 
-
-
 describe("full match playthroughs (all games reach results)", () => {
   it("werewolf: night actions complete and village exiles the wolf", () => {
     const room = playMatch(
@@ -99,7 +97,11 @@ describe("full match playthroughs (all games reach results)", () => {
         }
         if (s.phase === "night_witch") {
           const witchId = living.find((id) => s.roles[id] === "witch");
-          if (witchId) runner.submit(witchId, { type: "witchAction", choice: s.nightVictimId && s.witchAntidoteLeft ? "save" : "skip" });
+          if (witchId)
+            runner.submit(witchId, {
+              type: "witchAction",
+              choice: s.nightVictimId && s.witchAntidoteLeft ? "save" : "skip",
+            });
         }
         if (s.phase === "day_discussion") {
           for (const id of living) runner.submit(id, { type: "readyVote" });
@@ -326,39 +328,49 @@ describe("full match playthroughs (all games reach results)", () => {
   });
 
   it("realbattle: players steer toward items and a champion emerges", () => {
-    const room = playMatch(
-      "realbattle",
-      (r, runner) => {
-        const s = r.gameState as {
-          phase: string;
-          positions: Record<string, { x: number; y: number }>;
-          items: Array<{ x: number; y: number }>;
-        };
-        if (s.phase !== "battle") return;
-        for (const id of playerIds(r)) {
-          const pos = s.positions[id];
-          if (!pos) continue;
-          let best: { x: number; y: number } | null = null;
-          let bestDist = Infinity;
-          for (const item of s.items) {
-            const d = Math.hypot(item.x - pos.x, item.y - pos.y);
-            if (d < bestDist) {
-              bestDist = d;
-              best = item;
+    // The arena integrates motion on the wall clock: keep it in step with the host ticks.
+    vi.useFakeTimers().setSystemTime(Date.now());
+    try {
+      const room = playMatch(
+        "realbattle",
+        (r, runner) => {
+          vi.setSystemTime(runner.now);
+          const s = r.gameState as {
+            phase: string;
+            positions: Record<string, { x: number; y: number }>;
+            items: Array<{ x: number; y: number }>;
+          };
+          if (s.phase !== "battle") return;
+          for (const id of playerIds(r)) {
+            const pos = s.positions[id];
+            if (!pos) continue;
+            let best: { x: number; y: number } | null = null;
+            let bestDist = Infinity;
+            for (const item of s.items) {
+              const d = Math.hypot(item.x - pos.x, item.y - pos.y);
+              if (d < bestDist) {
+                bestDist = d;
+                best = item;
+              }
             }
+            if (!best) continue;
+            runner.submit(id, {
+              type: "steer",
+              dx: (best.x - pos.x) / (bestDist || 1),
+              dy: (best.y - pos.y) / (bestDist || 1),
+              at: runner.now,
+            });
           }
-          if (!best) continue;
-          const dx = Math.sign(best.x - pos.x) * (bestDist > 3 ? 1 : 0);
-          const dy = Math.sign(best.y - pos.y) * (bestDist > 3 ? 1 : 0);
-          if (dx === 0 && dy === 0) continue;
-          runner.submit(id, { type: "move", dx, dy });
-        }
-      },
-      { settings: { timer: 20 } },
-    );
-    const s = room.gameState as { winnerId: string | null; currentScores: Record<string, number> };
-    expect(s.winnerId).toBeTruthy();
-    expect(s.currentScores[s.winnerId ?? ""]).toBeGreaterThan(0);
+        },
+        { settings: { timer: 20 } },
+      );
+      const s = room.gameState as { winnerId: string | null; currentScores: Record<string, number> };
+      expect(s.winnerId).toBeTruthy();
+      expect(s.currentScores[s.winnerId ?? ""]).toBeGreaterThan(0);
+      expect(Object.keys(s.currentScores)).not.toContain("tv");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("mysteryroom: the table deduces the code, submits it and escapes", () => {
@@ -456,8 +468,9 @@ describe("full match playthroughs (all games reach results)", () => {
     for (const id of playerIds(room)) expect(scores[id]).toBeGreaterThanOrEqual(6);
   });
 
-  it("wordchain: links score, an objection is upheld, rounds roll on", () => {
-    let objected = false;
+  it("wordchain: voted links score, one rejected word costs points, rounds roll on", () => {
+    // No dictionary is loaded in tests, so every word goes to the table vote.
+    let rejected = false;
     const room = playMatch(
       "wordchain",
       (r, runner) => {
@@ -466,41 +479,43 @@ describe("full match playthroughs (all games reach results)", () => {
           requiredChar: string;
           chain: string[];
           pending: { playerId: string; word: string } | null;
-          objectors: string[];
           votes: Record<string, boolean>;
           currentRound: number;
         };
         if (s.phase === "chaining") {
-          const head = s.pending?.word;
-          const char = head ? head[head.length - 1] : s.requiredChar;
-          const word = char + String.fromCharCode(0x4e00 + ((runner.ticks * 131) % 20000));
+          const word = s.requiredChar + String.fromCharCode(0x4e00 + ((runner.ticks * 131) % 20000));
           if (!s.chain.includes(word)) runner.submit("p1", { type: "submitWord", word });
-          if (!objected && s.currentRound === 1 && s.pending?.playerId === "p1") {
-            objected = true;
-            runner.submit("p2", { type: "object" });
-          }
           return;
         }
         if (s.phase === "voting" && s.pending) {
+          const valid = rejected || s.currentRound !== 2;
+          if (!valid) rejected = true;
           for (const id of playerIds(r)) {
             if (id === s.pending.playerId || s.votes[id] !== undefined) continue;
-            runner.submit(id, { type: "voteWord", valid: false }); // the table overrules
+            runner.submit(id, { type: "voteWord", valid });
           }
         }
       },
       { settings: { rounds: 3, timer: 12 } },
     );
     const s = room.gameState as { currentScores: Record<string, number>; winnerId: string | null };
-    expect(s.currentScores["p1"]).toBeGreaterThan(10); // many confirmed links
-    expect(s.currentScores["p2"]).toBe(5); // the upheld objection
-    expect(s.winnerId).toBeTruthy();
+    expect(rejected).toBe(true);
+    expect(s.currentScores["p1"]).toBeGreaterThan(10); // many accepted links
+    expect(s.currentScores["p1"] % 10).toBe(7); // exactly one −3
+    expect(s.currentScores["p2"]).toBe(0);
+    expect(s.winnerId).toBe("p1");
   });
 
   it("brainteaser: everyone answers, the right answer scores, a champion emerges", () => {
     const room = playMatch(
       "brainteaser",
       (r, runner) => {
-        const s = hydrateGameState(r.gameState, r.privateHost) as { phase: string; answers: Record<string, string>; riddle: { answer: string }; options: string[] };
+        const s = hydrateGameState(r.gameState, r.privateHost) as {
+          phase: string;
+          answers: Record<string, string>;
+          riddle: { answer: string };
+          options: string[];
+        };
         if (s.phase !== "question") return;
         for (const id of playerIds(r)) {
           if (s.answers[id] !== undefined) continue;
@@ -517,46 +532,73 @@ describe("full match playthroughs (all games reach results)", () => {
   });
 
   it("followme: everyone follows every command, streaks climb, a champion emerges", () => {
+    const rounds = new Map<number, boolean>();
     const room = playMatch(
       "followme",
       (r, runner) => {
-        const s = r.gameState as { phase: string; command: number; answers: Record<string, number> };
+        const s = r.gameState as {
+          phase: string;
+          command: number;
+          simonSays: boolean;
+          currentRound: number;
+          answers: Record<string, number>;
+        };
         if (s.phase !== "command") return;
+        rounds.set(s.currentRound, s.simonSays);
+        if (!s.simonSays) return; // 老師沒說：hold still
         for (const id of playerIds(r)) {
           if (s.answers[id] === undefined) runner.submit(id, { type: "act", choice: s.command });
         }
       },
       { settings: { rounds: 6, timer: 3 } },
     );
-    const s = room.gameState as { currentScores: Record<string, number>; winnerId: string; streaks: Record<string, number> };
-    // Six perfect commands: at least base 10 each, plus speed and streak bonuses.
+    const s = room.gameState as {
+      currentScores: Record<string, number>;
+      winnerId: string;
+      streaks: Record<string, number>;
+    };
+    const real = [...rounds.values()].filter(Boolean).length;
+    // Six perfect commands: base 10 (+speed/streak) on each real one, +5 for each trap held.
+    expect(rounds.size).toBe(6);
     for (const id of playerIds(room)) {
-      expect(s.currentScores[id]).toBeGreaterThanOrEqual(6 * 10);
+      expect(s.currentScores[id]).toBeGreaterThanOrEqual(real * 10 + (6 - real) * 5);
       expect(s.streaks[id]).toBeGreaterThanOrEqual(3);
     }
     expect(s.winnerId).toBeTruthy();
   });
 
-  it("followme: wrong taps bleed points and streaks while no-shows stay flat", () => {
+  it("followme: wrong moves bleed points and streaks while no-shows only earn on traps", () => {
+    const rounds = new Map<number, boolean>();
     const room = playMatch(
       "followme",
       (r, runner) => {
-        const s = r.gameState as { phase: string; command: number; answers: Record<string, number> };
+        const s = r.gameState as {
+          phase: string;
+          command: number;
+          simonSays: boolean;
+          answers: Record<string, number>;
+          currentRound: number;
+        };
         if (s.phase !== "command") return;
-        // p1 always right, p2 always presses the wrong button, p3/p4 never tap.
-        if (s.answers["p1"] === undefined) runner.submit("p1", { type: "act", choice: s.command });
+        rounds.set(s.currentRound, s.simonSays);
+        // p1 obeys 老師說 perfectly, p2 always does the wrong move, p3/p4 never move.
+        if (s.simonSays && s.answers["p1"] === undefined) runner.submit("p1", { type: "act", choice: s.command });
         if (s.answers["p2"] === undefined) runner.submit("p2", { type: "act", choice: (s.command + 1) % 4 });
       },
-      { settings: { rounds: 6, timer: 2 } },
+      { settings: { rounds: 12, timer: 3 } },
     );
     const s = room.gameState as { currentScores: Record<string, number>; winnerId: string };
-    expect(s.currentScores["p1"]).toBeGreaterThanOrEqual(6 * 10);
-    expect(s.currentScores["p2"]).toBe(0); // wrong taps clamp at zero, streak dead
-    expect(s.currentScores["p3"]).toBe(0);
+    const real = [...rounds.values()].filter(Boolean).length;
+    const traps = rounds.size - real;
+    expect(rounds.size).toBe(12);
+    expect(real).toBeGreaterThanOrEqual(2);
+    expect(s.currentScores["p1"]).toBeGreaterThanOrEqual(real * 10 + traps * 5);
+    expect(s.currentScores["p2"]).toBe(0); // wrong moves clamp at zero, streak dead
+    expect(s.currentScores["p3"]).toBe(traps * 5); // holding still on a trap is the only thing p3 did right
     expect(s.winnerId).toBe("p1");
   });
 
-  it("registers exactly the eighteen games", () => {
+  it("registers exactly the nineteen games", () => {
     expect(playableGameIds().sort()).toEqual(
       [
         "aibullshit",
@@ -577,6 +619,7 @@ describe("full match playthroughs (all games reach results)", () => {
         "brainteaser",
         "followme",
         "geoguessr",
+        "estimation",
       ].sort(),
     );
   });

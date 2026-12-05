@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BombEngine, generateChallenge, survivorIds, type BombGameState } from "./bombCountdown";
+import {
+  BombEngine,
+  generateChallenge,
+  holdLimitFor,
+  holdTimeLeft,
+  MIN_RECEIVE_SECONDS,
+  survivorIds,
+  type BombGameState,
+} from "./bombCountdown";
+import { advanceRoomGame, applyRoomAction } from "@/lib/gameSession";
 import { testRoom } from "@/test/fixtures";
 import type { Room } from "@/types";
 
@@ -165,5 +174,119 @@ describe("Bomb Countdown match rules", () => {
       expect(new Set(challenge.options).size).toBe(challenge.options.length);
       expect(challenge.targetPlayerId).toBe("p1");
     }
+  });
+});
+
+describe("Bomb Countdown hold limit (no stalling, no last-second frame-ups)", () => {
+  it("the first holder gets a personal hold limit inside the shared fuse", () => {
+    const room = activeRoom();
+    const state = room.gameState;
+    expect(state.bombTimeLeft).toBe(10);
+    expect(state.holdLimit).toBe(6);
+    expect(state.holdUntil).toBe(4);
+    expect(holdTimeLeft(state)).toBe(6);
+  });
+
+  it("sitting on the bomb past the hold limit blows it up in the holder's hands", () => {
+    const room = activeRoom();
+    const holder = room.gameState.bombHolderId;
+    tick(room, 5);
+    expect(room.gameState.phase).toBe("challenge");
+    expect(holdTimeLeft(room.gameState)).toBe(1);
+    tick(room);
+    expect(room.gameState.phase).toBe("exploded");
+    expect(room.gameState.explodeReason).toBe("hold");
+    expect(room.gameState.lastEliminatedId).toBe(holder);
+  });
+
+  it("a pass in the final second still gives the receiver a fair fuse and a fresh hold limit", () => {
+    const room = activeRoom();
+    const holder = room.gameState.bombHolderId;
+    room.gameState = { ...room.gameState, bombTimeLeft: 1, holdUntil: 0 };
+    const next = answer(room);
+    expect(next.bombHolderId).not.toBe(holder);
+    expect(next.bombTimeLeft).toBe(MIN_RECEIVE_SECONDS);
+    expect(holdTimeLeft(next)).toBe(MIN_RECEIVE_SECONDS);
+    room.gameState = next;
+    tick(room, MIN_RECEIVE_SECONDS - 1);
+    expect(room.gameState.phase).toBe("challenge");
+  });
+
+  it("burning the fuse with deliberate wrong answers is not charged to the receiver either", () => {
+    const room = activeRoom();
+    for (let i = 0; i < 6; i++) {
+      room.gameState = answer(room, false);
+      vi.advanceTimersByTime(500);
+    }
+    expect(room.gameState.bombTimeLeft).toBe(4);
+    expect(answer(room).bombTimeLeft).toBe(MIN_RECEIVE_SECONDS);
+  });
+
+  it("no top-up when the passer was handed little time or answered quickly — every round still ends", () => {
+    const room = activeRoom();
+    // Handed 3 s and passed at 1 s: they had no time to stall, so nothing is refunded.
+    room.gameState = { ...room.gameState, bombTimeLeft: 1, holdUntil: 0, holdLimit: 3 };
+    expect(answer(room).bombTimeLeft).toBe(1);
+
+    // Everyone answers within a second: the fuse runs down and the bomb goes off.
+    const fresh = activeRoom();
+    let exploded = false;
+    for (let i = 0; i < 40 && !exploded; i++) {
+      fresh.gameState = answer(fresh);
+      tick(fresh);
+      exploded = fresh.gameState.phase === "exploded";
+    }
+    expect(exploded).toBe(true);
+    expect(fresh.gameState.explodeReason).toBe("fuse");
+  });
+
+  it("a normal pass keeps the shared fuse and resets only the personal limit", () => {
+    const room = activeRoom();
+    tick(room, 4); // fuse 6, holder has 2 s left
+    const next = answer(room);
+    expect(next.bombTimeLeft).toBe(6);
+    expect(next.holdLimit).toBe(6);
+    expect(holdTimeLeft(next)).toBe(6);
+  });
+
+  it("the hold limit tightens as the bomb heats up, down to 3 s", () => {
+    expect([0, 4, 8, 12, 40].map((passes) => holdLimitFor("easy", passes))).toEqual([6, 5, 4, 3, 3]);
+    expect(holdLimitFor("medium", 0)).toBe(5);
+    expect(holdLimitFor("hard", 0)).toBe(4);
+    expect(holdLimitFor("hard", 99)).toBe(3);
+  });
+
+  it("the room clock extends the real deadline when a last-second pass tops up the fuse", () => {
+    const base = testRoom("bombcountdown", 4) as unknown as Room<BombGameState>;
+    base.settings.timer = 10;
+    let room = base as unknown as Room;
+    room.gameState = BombEngine.createGame(base) as unknown as Room["gameState"];
+    room.status = "PLAYING";
+    room.startedAt = 1;
+    let now = 1_000_000;
+    room.gameState = { ...room.gameState, phaseEndsAt: now + 3000 };
+    for (let i = 0; i < 4 && (room.gameState as unknown as BombGameState).phase !== "challenge"; i++) {
+      now += 1000;
+      room = advanceRoomGame(room, now);
+    }
+    let state = room.gameState as unknown as BombGameState;
+    expect(state.phase).toBe("challenge");
+    // Stall until the very last second of the hold window, with the fuse almost out.
+    room.gameState = { ...state, holdUntil: 0, phaseEndsAt: now + 900 };
+    state = room.gameState as unknown as BombGameState;
+    room = applyRoomAction(
+      room,
+      state.bombHolderId,
+      { type: "answer", answer: state.challenge!.correctAnswer, challengeId: state.challenge!.id },
+      { gameId: room.gameId, phase: "challenge", round: state.currentRound, startedAt: room.startedAt },
+      now,
+    );
+    const after = room.gameState as unknown as BombGameState & { phaseEndsAt: number };
+    expect(after.bombHolderId).not.toBe(state.bombHolderId);
+    expect(after.bombTimeLeft).toBe(MIN_RECEIVE_SECONDS);
+    expect(after.phaseEndsAt - now).toBeGreaterThanOrEqual((MIN_RECEIVE_SECONDS - 1) * 1000);
+    // ~3 real seconds later the receiver is still holding a live bomb.
+    room = advanceRoomGame(room, now + (MIN_RECEIVE_SECONDS - 1) * 1000 - 100);
+    expect((room.gameState as unknown as BombGameState).phase).toBe("challenge");
   });
 });

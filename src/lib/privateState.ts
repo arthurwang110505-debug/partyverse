@@ -22,6 +22,9 @@ export const SECRET_FIELDS_BY_GAME: Record<string, string[]> = {
   mysteryroom: ["correctCode", "playerClues"],
   // The shuffled deck would reveal every upcoming answer.
   geoguessr: ["locationOrder"],
+  // How long the music plays would tell everyone when to sit.
+  musicalchairs: ["musicDuration", "musicLeft"],
+  estimation: ["questionOrder"],
 };
 
 export type HostSecrets = Record<string, unknown>;
@@ -41,7 +44,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Quiz/mystery-box games hide nested answer fields rather than whole top-level keys. */
-const QUIZ_SECRET_GAMES = new Set(["brainteaser", "song3seconds", "aibullshit", "christmasgift", "geoguessr"]);
+const QUIZ_SECRET_GAMES = new Set(["brainteaser", "song3seconds", "aibullshit", "christmasgift", "geoguessr", "estimation"]);
 
 function answerRevealed(phase: unknown): boolean {
   return phase === "reveal" || phase === "result";
@@ -186,6 +189,25 @@ export function splitSecrets(gameId: string, fullState: Record<string, unknown>)
       delete publicState.location;
     }
 
+    if (gameId === "estimation") {
+      // The answer and its explanation wait for the reveal; so does everyone's guess,
+      // otherwise the last player could just copy the average of the table.
+      const question = fullState.question;
+      if (question && typeof question === "object") {
+        const q = question as Record<string, unknown>;
+        hostSecrets.question = q;
+        publicState.question = { id: q.id, category: q.category, question: q.question, unit: q.unit, span: q.span };
+      }
+      if (isPlainObject(fullState.guesses)) {
+        const guesses = fullState.guesses as Record<string, unknown>;
+        hostSecrets.guesses = guesses;
+        publicState.guesses = {};
+        for (const [id, guess] of Object.entries(guesses)) {
+          playerSecrets[id] = { ...(playerSecrets[id] ?? {}), myGuess: guess };
+        }
+      }
+    }
+
     if (gameId === "christmasgift") {
       const boxes = fullState.boxes;
       if (Array.isArray(boxes)) {
@@ -272,6 +294,11 @@ export function viewGameState(
     if (typeof publicState.promptLength === "number") {
       view.promptLength = publicState.promptLength;
     }
+  }
+
+  // Estimation: before the reveal a phone only knows its own guess.
+  if (typeof mine.myGuess === "number" && playerId && room.gameId === "estimation" && !answerRevealed(publicState.phase)) {
+    view.guesses = { [playerId]: mine.myGuess };
   }
 
   // Mystery: only my clue + publicly unlocked hint digits.

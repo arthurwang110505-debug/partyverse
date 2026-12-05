@@ -122,6 +122,7 @@ export default function PlayAiBullshit() {
                   className="w-full rounded-2xl border border-white/20 bg-white/5 p-4 text-center text-base text-white transition-all focus:border-pink-500 focus:ring-2 focus:ring-pink-500/30 focus:outline-none"
                 />
                 <Button
+                  type="submit"
                   variant="accent"
                   size="lg"
                   className="w-full"
