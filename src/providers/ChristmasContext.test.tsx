@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
+import type { Room } from "@/types";
+import { startRoomGame } from "@/lib/gameSession";
+import { startPlayingRoom, testRoom } from "@/test/fixtures";
+import { ChristmasProvider, useChristmas, usePauseSnowfall } from "./ChristmasContext";
+import { RoomGate } from "@/app/room/[roomCode]/RoomGate";
+
+const nav = vi.hoisted(() => ({ replace: vi.fn() }));
+const roomState = vi.hoisted(() => ({
+  current: null as {
+    room: Room | null;
+    player: Room["players"][string] | null;
+    loading: boolean;
+    pendingRoomCode: string | null;
+    lostRoomCode: string | null;
+    isHost: boolean;
+  } | null,
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
+vi.mock("@/providers/RoomContext", () => ({
+  useRoom: () => roomState.current,
+}));
+
+function PauseConsumer({ paused }: { paused: boolean }) {
+  usePauseSnowfall(paused);
+  return null;
+}
+
+function flakeCount() {
+  return document.querySelectorAll(".christmas-snowflake").length;
+}
+
+function setGateRoom(room: Room, playerId: string) {
+  roomState.current = {
+    room,
+    player: room.players[playerId] ?? null,
+    loading: false,
+    pendingRoomCode: null,
+    lostRoomCode: null,
+    isHost: playerId === room.hostPlayerId,
+  };
+}
+
+function GateTree({ hostOnly = false }: { hostOnly?: boolean }) {
+  return (
+    <ChristmasProvider>
+      <RoomGate roomCode="TESTA" hostOnly={hostOnly}>
+        <p>房間畫面</p>
+      </RoomGate>
+    </ChristmasProvider>
+  );
+}
+
+beforeEach(() => {
+  nav.replace.mockClear();
+  roomState.current = null;
+});
+
+afterEach(cleanup);
+
+describe("ChristmasProvider snowfall pausing", () => {
+  it("unmounts all animated flakes while paused and restores them when unpaused", () => {
+    const tree = (paused: boolean) => (
+      <ChristmasProvider>
+        <PauseConsumer paused={paused} />
+      </ChristmasProvider>
+    );
+
+    const { rerender } = render(tree(false));
+    expect(screen.getByTestId("snowfall-overlay")).toBeTruthy();
+    expect(flakeCount()).toBe(24);
+
+    rerender(tree(true));
+    expect(screen.queryByTestId("snowfall-overlay")).toBeNull();
+    expect(flakeCount()).toBe(0);
+
+    rerender(tree(false));
+    expect(screen.getByTestId("snowfall-overlay")).toBeTruthy();
+    expect(flakeCount()).toBe(24);
+  });
+
+  it("reference-counts overlapping pauses and releases cleanly on unmount under StrictMode", () => {
+    const tree = (first: boolean, second: boolean) => (
+      <StrictMode>
+        <ChristmasProvider>
+          <PauseConsumer paused={first} />
+          {second && <PauseConsumer paused />}
+        </ChristmasProvider>
+      </StrictMode>
+    );
+
+    const { rerender } = render(tree(true, true));
+    expect(flakeCount()).toBe(0);
+
+    rerender(tree(false, true));
+    expect(flakeCount()).toBe(0);
+
+    rerender(tree(false, false));
+    expect(flakeCount()).toBe(24);
+  });
+
+  it("is a safe no-op outside ChristmasProvider and still reports christmasMode", () => {
+    let mode: boolean | null = null;
+    function Bare() {
+      mode = useChristmas().christmasMode;
+      usePauseSnowfall(true);
+      return <p>無外層 Provider</p>;
+    }
+
+    render(<Bare />);
+    expect(screen.getByText("無外層 Provider")).toBeTruthy();
+    expect(mode).toBe(true);
+    expect(flakeCount()).toBe(0);
+  });
+});
+
+describe("RoomGate snowfall during gameplay", () => {
+  it.each([
+    { label: "host", hostOnly: true, playerId: "tv" },
+    { label: "player", hostOnly: false, playerId: "p1" },
+  ])("keeps snow in the $label lobby, removes it for briefing and play, and restores it afterwards", ({ hostOnly, playerId }) => {
+    const base = testRoom("drawandguess");
+    setGateRoom(base, playerId);
+    const view = (host: boolean) => <GateTree hostOnly={host} />;
+
+    const { rerender } = render(view(hostOnly));
+    expect(screen.getByText("房間畫面")).toBeTruthy();
+    expect(flakeCount()).toBe(24);
+
+    // Rules briefing is already PLAYING: onboarding must be unobstructed too.
+    setGateRoom(startRoomGame(base, 1000), playerId);
+    rerender(view(hostOnly));
+    expect(screen.getByText("房間畫面")).toBeTruthy();
+    expect(flakeCount()).toBe(0);
+
+    setGateRoom(startPlayingRoom(base, 1000), playerId);
+    rerender(view(hostOnly));
+    expect(screen.getByText("房間畫面")).toBeTruthy();
+    expect(flakeCount()).toBe(0);
+
+    const results: Room = { ...startPlayingRoom(base, 1000), status: "RESULTS" };
+    setGateRoom(results, playerId);
+    rerender(view(hostOnly));
+    expect(nav.replace).toHaveBeenCalledWith("/room/TESTA/results");
+    expect(flakeCount()).toBe(24);
+
+    setGateRoom(base, playerId);
+    rerender(view(hostOnly));
+    expect(screen.getByText("房間畫面")).toBeTruthy();
+    expect(flakeCount()).toBe(24);
+  });
+
+  it("restores snowfall when leaving a live match unmounts the gate under a persistent root provider", () => {
+    setGateRoom(startPlayingRoom(testRoom("whackmoles"), 1000), "p1");
+    const tree = (inRoom: boolean) => (
+      <ChristmasProvider>
+        {inRoom ? (
+          <RoomGate roomCode="TESTA">
+            <p>遊戲中</p>
+          </RoomGate>
+        ) : (
+          <p>回到首頁</p>
+        )}
+      </ChristmasProvider>
+    );
+
+    const { rerender } = render(tree(true));
+    expect(flakeCount()).toBe(0);
+
+    rerender(tree(false));
+    expect(screen.getByText("回到首頁")).toBeTruthy();
+    expect(flakeCount()).toBe(24);
+  });
+});
