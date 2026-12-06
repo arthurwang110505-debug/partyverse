@@ -23,6 +23,11 @@
     font-feature-settings: "rlig" 1, "calt" 1;
     /* Kill the grey flash iOS/Android put on tapped elements in the game views. */
     -webkit-tap-highlight-color: transparent;
+    /* Android's enlarged font/display size can make a single long token (a
+     * room code, a URL, a player's nickname) wider than the screen and force a
+     * horizontal scrollbar or push the layout sideways. Let long words break so
+     * the column stays put instead of looking "broken". */
+    overflow-wrap: break-word;
   }
 
   /*

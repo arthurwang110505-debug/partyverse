@@ -91,7 +91,13 @@ export function Modal({ open, onClose, title, label, role = "dialog", className,
         aria-labelledby={title ? "modal-title" : undefined}
         tabIndex={-1}
         className={cn(
-          "glass-card w-full max-w-sm rounded-2xl p-6 outline-none motion-safe:animate-toast-in",
+          // Cap the panel to the viewport height and scroll *inside* it. Without
+          // this, tall modals (e.g. the room-settings form) are centered with
+          // `items-center justify-center`; on a small phone — or with Android's
+          // enlarged font/display size — the content overflows both top and
+          // bottom and can't be scrolled to, so the bottom controls are
+          // unreachable. `100dvh` keeps it clear of the mobile browser chrome.
+          "glass-card w-full max-w-sm max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-y-contain rounded-2xl p-6 outline-none motion-safe:animate-toast-in",
           className,
         )}
       >

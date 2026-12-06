@@ -59,7 +59,23 @@ export const viewport: Viewport = {
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
+  // Lock page zoom so a stray double-tap / pinch can't blow the layout apart
+  // mid-game. NOTE: this only blocks *browser* zoom (pinch). It does NOT stop
+  // Android's system "Font size" / "Display size" setting — that's OS-level and
+  // the WebView always honours it. iOS Safari respects this; modern Android
+  // Chrome mostly ignores `user-scalable=no` for accessibility, so on Android
+  // the resilient layout (dvh, scrollable modals, break-word) is what really
+  // keeps things from breaking when a player enlarges their system font.
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
+  // On Android (Chrome/WebView) the soft keyboard overlays the layout viewport
+  // by default, so a `position: fixed; bottom` dock — and the input/submit
+  // button just above it — slide *under* the keyboard and become untappable.
+  // `resizes-content` shrinks the layout (and thus `100dvh`) to sit above the
+  // keyboard, which is exactly what a bottom-docked game controller needs.
+  // iOS ignores this (it already resizes the visual viewport) so it's safe.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
