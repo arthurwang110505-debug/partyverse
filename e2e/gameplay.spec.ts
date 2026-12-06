@@ -39,6 +39,8 @@ for (const gameId of playableGameIds()) {
       await expect(page.getByText("連接房間中…", { exact: true })).toHaveCount(0);
       await expect(page.getByText("找不到這個遊戲，請回大廳重新選擇。")).toHaveCount(0);
       await expect(page.getByText(/得分：/).or(page.getByText(`房間 ${room.id}`, { exact: true }))).toBeVisible();
+      // Snowfall must be completely unmounted on every live game surface.
+      await expect(page.locator(".christmas-snowflake")).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   }
@@ -68,6 +70,9 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   );
   const room = await readRoom(tv, code);
   expect(Object.keys(room.players)).toHaveLength(5);
+  // Lobby keeps the festive layer on both screens.
+  await expect(tv.locator(".christmas-snowflake")).toHaveCount(24);
+  await expect(phones[0].locator(".christmas-snowflake")).toHaveCount(24);
   const ids = await Promise.all(
     phones.map((phone) => phone.evaluate(() => sessionStorage.getItem("partyverse_local_uid"))),
   );
@@ -76,6 +81,9 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   await expect.poll(async () => (await readRoom(tv, code)).status).toBe("PLAYING");
   expect((await readRoom(tv, code)).participantIds).toHaveLength(4);
   await expect(tv.getByText("0 / 4 位玩家已看懂")).toBeVisible();
+  // Briefing and live rounds have no snow on stage or controllers.
+  await expect(tv.locator(".christmas-snowflake")).toHaveCount(0);
+  await expect(phones[0].locator(".christmas-snowflake")).toHaveCount(0);
   await phones[0].getByRole("button", { name: "我看懂了，準備好了", exact: true }).click();
   await expect(tv.getByText("1 / 4 位玩家已看懂")).toBeVisible();
   expect((await readRoom(tv, code)).gameState.phase).toBe("rules");
@@ -96,6 +104,8 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   expect(await phones[0].evaluate(() => sessionStorage.getItem("partyverse_local_uid"))).toBe(ids[0]);
   await tv.waitForURL(new RegExp(`/room/${code}/results$`));
   await expect(tv.getByText("並列冠軍：", { exact: false })).toBeVisible();
+  // Results screen restores snowfall.
+  await expect(tv.locator(".christmas-snowflake")).toHaveCount(24);
   await tv.getByRole("button", { name: "再玩一次（回大廳）" }).click();
   await expect(tv).toHaveURL(new RegExp(`/room/${code}/host$`));
   await Promise.all(
