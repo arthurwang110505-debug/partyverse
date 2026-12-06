@@ -48,7 +48,13 @@ export function PlayShell({ children, className, round }: PlayShellProps) {
   return (
     <main
       className={cn(
-        "player-shell flex flex-col bg-[#0b0c14] text-white relative overflow-hidden overscroll-none before:pointer-events-none before:fixed before:inset-y-0 before:left-0 before:w-2 before:bg-gradient-to-r before:from-cyan-500/30 before:to-transparent before:z-50 after:pointer-events-none after:fixed after:inset-y-0 after:right-0 after:w-2 after:bg-gradient-to-l after:from-rose-500/30 after:to-transparent after:z-50",
+        // Only clip the X axis. `overflow-hidden` here was a latent footgun: it
+        // also clipped content on the Y axis, so once a game view grew taller
+        // than the viewport (long answer lists, or Android's enlarged font
+        // size) the bottom of the screen could be cut off with no way to scroll
+        // to it. `overflow-x-clip` stops horizontal scroll from the decorative
+        // side bars while leaving vertical scrolling to the document.
+        "player-shell flex flex-col bg-[#0b0c14] text-white relative overflow-x-clip overscroll-none before:pointer-events-none before:fixed before:inset-y-0 before:left-0 before:w-2 before:bg-gradient-to-r before:from-cyan-500/30 before:to-transparent before:z-50 after:pointer-events-none after:fixed after:inset-y-0 after:right-0 after:w-2 after:bg-gradient-to-l after:from-rose-500/30 after:to-transparent after:z-50",
         embedded ? "min-h-0" : "min-h-[100dvh]",
       )}
       style={{ "--game-accent": game?.color, "--game-gradient": game?.gradient } as CSSProperties}
