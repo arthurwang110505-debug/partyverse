@@ -38,7 +38,7 @@ export default function GamesPage() {
       <div className="mx-auto max-w-7xl px-4 pb-24 pt-32">
         <header className="mb-8">
           <h1 className="mb-3 text-4xl font-bold md:text-5xl">全部遊戲</h1>
-          <p className="text-base text-white/40">挑一款遊戲，和朋友開房同樂（共 {GAMES.length} 款，含聖誕限定與狼人殺）</p>
+          <p className="text-base text-white/40">挑一款遊戲，和朋友開房同樂（共 {GAMES.length} 款，含聖誕限定與環遊世界猜猜看）</p>
         </header>
 
         <div className="mb-8">

@@ -32,7 +32,7 @@ export function ChristmasBanner({ compact = false }: ChristmasBannerProps) {
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-200">
               <Sparkles className="h-3 w-3 text-amber-300" aria-hidden="true" />
-              聖誕限定企劃 + 狼人殺上線
+              聖誕限定企劃 + 環遊世界猜猜看
             </span>
           </div>
 
@@ -42,8 +42,8 @@ export function ChristmasBanner({ compact = false }: ChristmasBannerProps) {
 
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-emerald-100/80">
             全場預設開啟聖誕特別企劃：<strong className="text-amber-300">「🎁 聖誕驚喜禮物盒」</strong>、全站飄雪特效（遊玩時自動關閉）、聖誕鈴鐺音效與{" "}
-            <span aria-hidden="true">🎅🤶🦌⛄</span> 聖誕限定頭像！全新社交推理大作{" "}
-            <strong className="text-rose-300">「🐺 狼人殺」</strong> 也同步熱血開局！
+            <span aria-hidden="true">🎅🤶🦌⛄</span> 聖誕限定頭像！再揪朋友玩{" "}
+            <strong className="text-sky-300">「🌍 環遊世界猜猜看」</strong>，用手機逛街景、在地圖上插旗，比誰猜得最近！
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2 text-xs text-white/75">
@@ -52,7 +52,7 @@ export function ChristmasBanner({ compact = false }: ChristmasBannerProps) {
             </span>
             <span className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">🎁 聖誕限定拆禮大戰</span>
             <span className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">🔔 聖誕鈴鐺音效</span>
-            <span className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">🐺 狼人殺經典登場</span>
+            <span className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5">🌍 環遊世界猜猜看</span>
           </div>
         </div>
 
@@ -66,10 +66,10 @@ export function ChristmasBanner({ compact = false }: ChristmasBannerProps) {
           </Link>
 
           <Link
-            href="/games/werewolf"
-            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-rose-400/40 bg-rose-950/60 px-5 py-2.5 text-xs font-bold text-rose-200 transition-colors hover:bg-rose-900/70"
+            href="/games/geoguessr"
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-sky-400/40 bg-sky-950/60 px-5 py-2.5 text-xs font-bold text-sky-200 transition-colors hover:bg-sky-900/70"
           >
-            <span>🐺 立即挑戰狼人殺</span>
+            <span>🌍 挑戰環遊世界猜猜看</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
