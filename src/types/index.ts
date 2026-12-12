@@ -1,3 +1,5 @@
+import type { QuizBank } from "@/lib/quizDeck";
+
 export const CATEGORIES = {
   PARTY: "PARTY",
   SOCIAL: "SOCIAL",
@@ -31,6 +33,8 @@ export interface RoomSettings {
   rounds: number;
   soundEnabled: boolean;
   ageMode: "family" | "adults";
+  /** 派對搶答王 only: which built-in bank (or the host's custom deck) to draw from. */
+  quizBank?: QuizBank;
 }
 
 /** Random-party modes: three time boxes plus the 8-game championship. */

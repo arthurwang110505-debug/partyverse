@@ -1,6 +1,8 @@
 import { ImageResponse } from "next/og";
+import { GAMES } from "@/constants/games";
 
-export const alt = "PARTYVERSE — One Room. Ten Games. Infinite Chaos.";
+const tagline = `One Room. ${GAMES.length} Games. Infinite Chaos.`;
+export const alt = `PARTYVERSE — ${tagline}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -40,7 +42,7 @@ export default function OpengraphImage() {
           </span>
         </div>
         <div style={{ display: "flex", marginTop: 24, fontSize: 30, color: "rgba(255,255,255,0.6)" }}>
-          One Room. Ten Games. Infinite Chaos.
+          {tagline}
         </div>
       </div>
     ),

@@ -219,7 +219,7 @@ export function returnRoomToLobby(room: Room, gameId = room.gameId): Room {
   // Raw database rooms can lack an empty `gameState` / `players` (RTDB drops empty objects).
   const usedPromptIds = (room.gameState as State | undefined)?.usedPromptIds;
   const history = Array.isArray(usedPromptIds) ? (usedPromptIds as string[]) : [];
-  return {
+  const lobby: Room = {
     ...base,
     gameId,
     status: "LOBBY",
@@ -230,6 +230,12 @@ export function returnRoomToLobby(room: Room, gameId = room.gameId): Room {
       Object.entries(room.players ?? {}).map(([id, p]) => [id, { ...p, score: 0, isReady: p.isHost }]),
     ),
   };
+  // A rematch of the same game must keep the host's custom question deck:
+  // every other host secret belongs to the finished match and is dropped.
+  // Switching to a different game drops the deck too — the picker restores it.
+  const keptQuizDeck = gameId === room.gameId ? room.privateHost?.quizDeck : undefined;
+  if (keptQuizDeck !== undefined) lobby.privateHost = { quizDeck: keptQuizDeck };
+  return lobby;
 }
 
 export function restartRoomGame(room: Room, now = Date.now()): Room {

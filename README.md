@@ -1,6 +1,6 @@
 # PARTYVERSE
 
-One Room. 16 Games. Infinite Chaos.
+One Room. 20 Games. Infinite Chaos.
 
 多人派對遊戲平台：一支手機就能開場。掃描 QR code 就能立即加入，免下載、免註冊。
 
@@ -64,6 +64,15 @@ npm run dev
   - 兩者都連不上時，自動改用內建的離線 SVG 地圖 `public/geo/world-110m.svg`（Natural Earth 1:110m，公有領域）。
   - 不再使用 CARTO：2026 年 9 月 25 日起，CARTO 圖磚沒有金鑰只會顯示「API KEY REQUIRED」。
   - 設定在 `src/components/geo/mapTiles.ts`；地圖右下角的版權標示必須保留。
+
+## 派對搶答王（Party Quiz）
+
+Kahoot 風格的即時搶答：大螢幕出題、全場手機同時作答，越快答對分越高（+500 基本分 + 0–500 速度分 + 連勝加成），每題揭曉後公布排行榜，題數玩完直接頒獎。
+
+- **內建題庫開箱即玩**：300 題、八大分類（台灣、美食、娛樂、世界奇觀、網路時代、冷知識、萬事通、陷阱題），預設混合出題；建立房間時也可只抽單一分類或只抽陷阱題。
+- **自訂題庫**：建立房間時新增/上傳題庫（3–20 題，多選或是非，可附解析），存這台裝置的題庫庫（localStorage，最多 30 份，可 JSON 匯入匯出）；大廳「設定」隨時換題庫，同遊戲重玩會保留房間題庫。
+- **防作弊**：題目順序、答案與未出的題目只存在主持端，手機只在揭曉後看到全场分布；自己的答案即時回饋。
+- 實作：`src/engine/partyQuiz.ts`、題庫 `src/engine/partyQuizQuestions.ts`、自訂題庫 `src/lib/quizDeck.ts` + `src/lib/quizStorage.ts`、編輯器 `src/components/game/QuizEditor.tsx`。
 
 ## Database Rules
 

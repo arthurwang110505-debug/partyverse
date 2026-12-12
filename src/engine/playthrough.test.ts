@@ -531,6 +531,37 @@ describe("full match playthroughs (all games reach results)", () => {
     expect(s.winnerId).toBe("p1");
   });
 
+  it("partyquiz: everyone locks an answer each round, correct taps score, a champion emerges", () => {
+    const room = playMatch(
+      "partyquiz",
+      (r, runner) => {
+        const s = fullState<{
+          phase: string;
+          answerKey: { correctIndex: number };
+          submitted: Record<string, boolean>;
+          options: string[];
+        }>(r);
+        if (s.phase !== "question") return;
+        for (const id of playerIds(r)) {
+          if (s.submitted[id]) continue;
+          const choice = id === "p1" ? s.answerKey.correctIndex : (s.answerKey.correctIndex + 1) % s.options.length;
+          runner.submit(id, { type: "answer", choice, at: runner.now - 400 });
+        }
+      },
+      { settings: { rounds: 4, timer: 10 } },
+    );
+    const s = room.gameState as {
+      currentScores: Record<string, number>;
+      winnerId: string | null;
+      winnerIds: string[];
+      phase: string;
+    };
+    expect(s.phase).toBe("result");
+    expect(s.winnerIds).toEqual(["p1"]);
+    expect(s.currentScores["p1"]).toBeGreaterThanOrEqual(4 * 500);
+    expect(s.currentScores["p2"]).toBe(0);
+  });
+
   it("followme: everyone follows every command, streaks climb, a champion emerges", () => {
     const rounds = new Map<number, boolean>();
     const room = playMatch(
@@ -598,7 +629,7 @@ describe("full match playthroughs (all games reach results)", () => {
     expect(s.winnerId).toBe("p1");
   });
 
-  it("registers exactly the nineteen games", () => {
+  it("registers exactly the twenty games", () => {
     expect(playableGameIds().sort()).toEqual(
       [
         "aibullshit",
@@ -608,6 +639,7 @@ describe("full match playthroughs (all games reach results)", () => {
         "fireworkmaster",
         "kingtonight",
         "mysteryroom",
+        "partyquiz",
         "realbattle",
         "song3seconds",
         "werewolf",

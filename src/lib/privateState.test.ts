@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { testRoom } from "@/test/fixtures";
-import { hydrateGameState, splitSecrets, viewGameState } from "./privateState";
+import { gameHasSecrets, hydrateGameState, splitSecrets, viewGameState } from "./privateState";
 
 describe("privateState split / view", () => {
   it("strips undercover secrets from the public blob", () => {
@@ -195,5 +195,82 @@ describe("quiz answers stay hidden until reveal", () => {
 
     const revealed = splitSecrets("christmasgift", { ...full, phase: "reveal" });
     expect((revealed.publicState.boxes as Array<Record<string, unknown>>)[0].points).toBe(-15);
+  });
+});
+
+describe("party quiz secrecy", () => {
+  const full = {
+    phase: "question",
+    currentRound: 1,
+    totalRounds: 10,
+    timeLeft: 15,
+    questionStartedAt: 1_700_000_000_000,
+    category: "派對大亂鬥",
+    prompt: "台灣最高的山是哪一座？",
+    options: ["玉山主峰", "雪山主峰", "北大武山", "奇萊北峰"],
+    questionOrder: ["taiwan-3", "food-1", "curious-7"],
+    quizDeck: {
+      title: "我的題庫",
+      questions: [{ prompt: "1 + 1 = ?", options: ["2", "3", "4", "5"], correctIndex: 0, explain: "一加一等於二。" }],
+    },
+    answerKey: { correctIndex: 0, explain: "玉山主峰海拔約 3,952 公尺。" },
+    answers: { p1: { choice: 0, elapsedMs: 1_200 }, p2: { choice: 1, elapsedMs: 900 } },
+    submitted: { p1: true, p2: true },
+    review: null,
+    roundPoints: {},
+    rankChanges: {},
+    currentScores: { p1: 0, p2: 0 },
+    stats: { p1: { correct: 0, totalMs: 0, streak: 0, bestStreak: 0, bestClimb: 0 } },
+    winnerId: null,
+    winnerIds: [],
+  };
+
+  it("keeps the answer key, deck, upcoming ids and other choices off the public blob", () => {
+    const { publicState, hostSecrets, playerSecrets } = splitSecrets("partyquiz", full);
+    expect(publicState.answerKey).toBeUndefined();
+    expect(publicState.quizDeck).toBeUndefined();
+    expect(publicState.questionOrder).toBeUndefined();
+    expect(publicState.answers).toEqual({});
+    expect(publicState.prompt).toBe(full.prompt);
+    expect(publicState.options).toEqual(full.options);
+
+    expect(hostSecrets.answerKey).toEqual(full.answerKey);
+    expect(hostSecrets.questionOrder).toEqual(full.questionOrder);
+    expect(hostSecrets.quizDeck).toEqual(full.quizDeck);
+    expect(hostSecrets.answers).toEqual(full.answers);
+
+    expect(playerSecrets.p1).toEqual({ myAnswer: { choice: 0, elapsedMs: 1_200 } });
+    expect(playerSecrets.p2).toEqual({ myAnswer: { choice: 1, elapsedMs: 900 } });
+    expect(playerSecrets.p3).toBeUndefined();
+  });
+
+  it("lets a phone see only its own tap before the reveal, then the whole distribution", () => {
+    const { publicState, hostSecrets, playerSecrets } = splitSecrets("partyquiz", full);
+    const room = testRoom("partyquiz", 3);
+    room.gameState = publicState;
+
+    const view = viewGameState(room, "p2", { hostSecrets, myPrivate: playerSecrets.p2 });
+    expect(view.answers).toEqual({ p2: { choice: 1, elapsedMs: 900 } });
+    expect(view.answerKey).toBeUndefined();
+    expect(view.questionOrder).toBeUndefined();
+    expect(view.quizDeck).toBeUndefined();
+
+    const silent = viewGameState(room, "p3", { hostSecrets, myPrivate: playerSecrets.p3 });
+    expect(silent.answers).toEqual({});
+
+    // After the reveal the distribution is public — but never the whole deck.
+    const revealed = splitSecrets("partyquiz", { ...full, phase: "reveal" });
+    expect(revealed.publicState.answers).toEqual(full.answers);
+    expect(revealed.hostSecrets.answers).toBeUndefined();
+    expect(revealed.publicState.quizDeck).toBeUndefined();
+    expect(revealed.hostSecrets.quizDeck).toEqual(full.quizDeck);
+
+    // The leaderboard keeps the distribution visible too.
+    const standings = splitSecrets("partyquiz", { ...full, phase: "leaderboard" });
+    expect(standings.publicState.answers).toEqual(full.answers);
+  });
+
+  it("reports that the game carries secrets", () => {
+    expect(gameHasSecrets("partyquiz")).toBe(true);
   });
 });

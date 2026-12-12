@@ -119,7 +119,7 @@ export default function Home() {
           <p className="mx-auto mt-6 mb-10 max-w-2xl font-mono text-sm leading-relaxed text-cyan-100/70 sm:text-base md:text-lg">
             一間房，{GAMES.length} 款遊戲。電視當舞台，也可以只用一支手機主持。
             <br />
-            免下載、免註冊，揪朋友一起開趴！（🎄 聖誕特別企劃 ＆ 🐺 狼人殺熱烈上線）
+            免下載、免註冊，揪朋友一起開趴！（🎄 聖誕特別企劃 ＆ 🌍 環遊世界猜猜看熱烈上線）
           </p>
 
           {/* CYBERPUNK NEON CALL-TO-ACTION BUTTONS */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
@@ -41,6 +41,8 @@ import { normalizeSettings } from "@/constants/gameSettings";
 import { RoomSettingsFields } from "@/components/game/RoomSettingsFields";
 import { hostIsPlaying, isPhoneHostRoom } from "@/lib/hostMode";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
+import type { QuizDeck } from "@/lib/quizDeck";
+import { ROOM_DECK_ID } from "@/components/game/QuizEditor";
 
 export default function HostLobbyClient({ roomCode }: { roomCode: string }) {
   const router = useRouter();
@@ -50,6 +52,7 @@ export default function HostLobbyClient({ roomCode }: { roomCode: string }) {
     kickPlayer,
     endRoom,
     updateSettings,
+    updateQuizBank,
     isLocalMode,
     isHost,
     startSession,
@@ -96,6 +99,17 @@ export default function HostLobbyClient({ roomCode }: { roomCode: string }) {
   const allReady = canStart && readyCount === onlineCount;
 
   const currentSettings = room?.settings ?? normalizeSettings(room?.gameId ?? "");
+  // 派對搶答王: the room's own custom deck (host-only mirror), shown with a
+  // synthetic id so editing it saves a library copy. Memoized so an unrelated
+  // lobby update never resets an open editor.
+  const roomDeckRaw = room?.gameId === "partyquiz" ? room.privateHost?.quizDeck : undefined;
+  const roomQuizDeck = useMemo(
+    () =>
+      roomDeckRaw && typeof roomDeckRaw === "object" && !Array.isArray(roomDeckRaw)
+        ? { id: ROOM_DECK_ID, ...(roomDeckRaw as QuizDeck) }
+        : null,
+    [roomDeckRaw],
+  );
   const handleStart = async () => {
     if (starting) return;
     setStarting(true);
@@ -598,6 +612,12 @@ export default function HostLobbyClient({ roomCode }: { roomCode: string }) {
                 settings={currentSettings}
                 onChange={(patch) =>
                   void updateSettings(patch).catch((e) => setError(e instanceof Error ? e.message : "無法更新設定"))
+                }
+                quizDeck={roomQuizDeck}
+                onQuizBankSelect={(bank, deck) =>
+                  void updateQuizBank(bank, deck).catch((e) =>
+                    setError(e instanceof Error ? e.message : "無法更新題庫"),
+                  )
                 }
               />
             </div>

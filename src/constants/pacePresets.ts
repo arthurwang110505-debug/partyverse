@@ -26,17 +26,20 @@ export function settingsForPace(gameId: string, pace: PaceId, base?: RoomSetting
   const defaultRounds = base?.rounds ?? profile.defaultRounds;
 
   const timer = profile.hasTimer
-    ? clamp(
-        Math.round(defaultTimer * preset.timerScale),
-        profile.timerMin,
-        profile.timerMax,
+    ? snapChoice(
+        clamp(
+          Math.round(defaultTimer * preset.timerScale),
+          profile.timerMin,
+          profile.timerMax,
+        ),
+        profile.timerChoices,
       )
     : defaultTimer;
 
   const rounds =
     profile.maxRounds <= 1
       ? 1
-      : clamp(Math.round(defaultRounds * preset.roundsScale), 1, profile.maxRounds);
+      : snapChoice(clamp(Math.round(defaultRounds * preset.roundsScale), 1, profile.maxRounds), profile.roundChoices);
 
   return {
     ...(profile.hasTimer ? { timer } : {}),
@@ -46,6 +49,12 @@ export function settingsForPace(gameId: string, pace: PaceId, base?: RoomSetting
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
+}
+
+/** Snap scaled values onto a profile's exact choices (e.g. 5/10/15/20/30 questions). */
+function snapChoice(value: number, choices: number[] | undefined): number {
+  if (!choices?.length) return value;
+  return choices.reduce((best, choice) => (Math.abs(choice - value) < Math.abs(best - value) ? choice : best), choices[0]);
 }
 
 /** Best-effort reverse map so the UI can highlight the active preset. */

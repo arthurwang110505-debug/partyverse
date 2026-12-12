@@ -25,6 +25,10 @@ export const SECRET_FIELDS_BY_GAME: Record<string, string[]> = {
   // How long the music plays would tell everyone when to sit.
   musicalchairs: ["musicDuration", "musicLeft"],
   estimation: ["questionOrder"],
+  // Upcoming question ids, the whole custom deck (all answers), and the live
+  // answer key stay host-only for the whole match. Everyone's choices are
+  // handled per-phase below.
+  partyquiz: ["questionOrder", "quizDeck", "answerKey"],
 };
 
 export type HostSecrets = Record<string, unknown>;
@@ -44,10 +48,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Quiz/mystery-box games hide nested answer fields rather than whole top-level keys. */
-const QUIZ_SECRET_GAMES = new Set(["brainteaser", "song3seconds", "aibullshit", "christmasgift", "geoguessr", "estimation"]);
+const QUIZ_SECRET_GAMES = new Set([
+  "brainteaser",
+  "song3seconds",
+  "aibullshit",
+  "christmasgift",
+  "geoguessr",
+  "estimation",
+  "partyquiz",
+]);
 
 function answerRevealed(phase: unknown): boolean {
-  return phase === "reveal" || phase === "result";
+  // "leaderboard" stays revealed: the distribution was already shown on the
+  // reveal screen and the standings still display it.
+  return phase === "reveal" || phase === "leaderboard" || phase === "result";
 }
 
 /** Pull secret fields out of a fully-hydrated engine state. */
@@ -218,6 +232,19 @@ export function splitSecrets(gameId: string, fullState: Record<string, unknown>)
         });
       }
     }
+
+    if (gameId === "partyquiz") {
+      // Choices stay host-only until the reveal (leaderboard re-hides them);
+      // each phone still gets its own submission back via playerSecrets.
+      if (isPlainObject(fullState.answers)) {
+        const answers = fullState.answers as Record<string, unknown>;
+        hostSecrets.answers = answers;
+        publicState.answers = {};
+        for (const [id, answer] of Object.entries(answers)) {
+          playerSecrets[id] = { ...(playerSecrets[id] ?? {}), myAnswer: answer };
+        }
+      }
+    }
   }
 
   return { publicState, hostSecrets, playerSecrets };
@@ -299,6 +326,11 @@ export function viewGameState(
   // Estimation: before the reveal a phone only knows its own guess.
   if (typeof mine.myGuess === "number" && playerId && room.gameId === "estimation" && !answerRevealed(publicState.phase)) {
     view.guesses = { [playerId]: mine.myGuess };
+  }
+
+  // Party quiz: before the reveal a phone only knows its own tap.
+  if (mine.myAnswer !== undefined && playerId && room.gameId === "partyquiz" && !answerRevealed(publicState.phase)) {
+    view.answers = { ...(isPlainObject(publicState.answers) ? publicState.answers : {}), [playerId]: mine.myAnswer };
   }
 
   // Mystery: only my clue + publicly unlocked hint digits.

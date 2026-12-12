@@ -26,6 +26,7 @@ import HostBrainTeaser from "./views/HostBrainTeaser";
 import HostFollowMe from "./views/HostFollowMe";
 import HostGeoGuessr from "./views/HostGeoGuessr";
 import HostEstimation from "./views/HostEstimation";
+import HostPartyQuiz from "./views/HostPartyQuiz";
 import { preloadWordDictionary } from "@/hooks/useWordDictionary";
 import { useEffect } from "react";
 
@@ -49,6 +50,7 @@ const VIEWS: Record<string, ComponentType> = {
   followme: HostFollowMe,
   geoguessr: HostGeoGuessr,
   estimation: HostEstimation,
+  partyquiz: HostPartyQuiz,
 };
 
 /** Dispatch first: never interpret another game's state as bomb state. */

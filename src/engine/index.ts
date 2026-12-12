@@ -20,6 +20,7 @@ import { BRAIN_GAME_ID, BrainTeaserEngine } from "./brainTeaser";
 import { FOLLOW_GAME_ID, FollowMeEngine } from "./followMe";
 import { GEO_GAME_ID, GeoGuessrEngine } from "./geoGuessr";
 import { ESTIMATION_GAME_ID, EstimationEngine } from "./estimation";
+import { PARTY_QUIZ_GAME_ID, PartyQuizEngine } from "./partyQuiz";
 import { RULES_PHASE, withRulesPhase } from "./rulesTour";
 
 /**
@@ -46,6 +47,7 @@ const engines: Record<string, GameEngine<any>> = {
   [FOLLOW_GAME_ID]: FollowMeEngine as GameEngine<any>,
   [GEO_GAME_ID]: GeoGuessrEngine as GameEngine<any>,
   [ESTIMATION_GAME_ID]: EstimationEngine as GameEngine<any>,
+  [PARTY_QUIZ_GAME_ID]: PartyQuizEngine as GameEngine<any>,
 };
 
 function prepare(room: Room<any>): Room<any> {

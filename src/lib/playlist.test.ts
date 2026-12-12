@@ -105,9 +105,9 @@ describe("playlist drawing", () => {
   });
 
   it("does not fill battle mode with games that the group cannot play", () => {
-    // Only brain teasers, GeoGuess and 估算王 seat two players.
+    // Only brain teasers, GeoGuess, 估算王 and 派對搶答王 seat two players.
     const battle = buildPlaylist({ mode: "battle", playerCount: 2, random: () => 0 });
-    expect(battle.entries).toHaveLength(3);
+    expect(battle.entries).toHaveLength(4);
     expect(battle.targetGames).toBe(8);
     for (const entry of battle.entries) {
       expect(GAMES.find((game) => game.id === entry.gameId)!.minPlayers).toBeLessThanOrEqual(2);
@@ -139,7 +139,11 @@ describe("playlist drawing", () => {
   it("avoids games already played, and reports the ones it skipped", () => {
     const first = draw("marathon");
     const history = ids(first.entries);
-    const second = buildPlaylist({ mode: "marathon", history });
+    // Deterministic mid-shortlist pick: fresh games live on their own tier, so
+    // they win outright while any still fits the shrinking budget. (A repeat is
+    // only ever legal once no fresh game fits at all — see the oldest-first
+    // test below for that path.)
+    const second = buildPlaylist({ mode: "marathon", history, random: () => 0.5 });
     for (const entry of second.entries) expect(history).not.toContain(entry.gameId);
     expect(second.avoided.length).toBeGreaterThan(0);
     for (const gameId of second.avoided) expect(history).toContain(gameId);
@@ -205,7 +209,7 @@ describe("room session transitions", () => {
 
   it("requires eight unique entries to start a battle session", () => {
     const shortPlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 2 }), 600);
-    expect(shortPlan.entries).toHaveLength(3);
+    expect(shortPlan.entries).toHaveLength(4);
     expect(() => startRoomSession(testRoom("brainteaser"), shortPlan, 700)).toThrow(/8 款不同/);
 
     const valid = startRoomSession(testRoom(battlePlan.entries[0].gameId), battlePlan, 700);
