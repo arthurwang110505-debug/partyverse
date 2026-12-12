@@ -3,16 +3,24 @@
 import type { RoomSettings } from "@/types";
 import { gameSettingsProfile } from "@/constants/gameSettings";
 import { detectPace, PACE_PRESETS, settingsForPace, type PaceId } from "@/constants/pacePresets";
+import type { QuizBank, SavedQuizDeck } from "@/lib/quizDeck";
+import { QuizBankPicker } from "@/components/game/QuizBankPicker";
 import { cn } from "@/lib/utils";
 
 export function RoomSettingsFields({
   gameId,
   settings,
   onChange,
+  quizDeck,
+  onQuizBankSelect,
 }: {
   gameId: string;
   settings: RoomSettings;
   onChange: (patch: Partial<RoomSettings>) => void;
+  /** 派對搶答王: the custom deck chosen in create / attached in the lobby. */
+  quizDeck?: SavedQuizDeck | null;
+  /** 派對搶答王: bank changes (custom needs a deck) route through here. */
+  onQuizBankSelect?: (bank: QuizBank, deck?: SavedQuizDeck) => void;
 }) {
   const profile = gameSettingsProfile(gameId);
   const activePace = detectPace(gameId, settings);
@@ -89,22 +97,57 @@ export function RoomSettingsFields({
           </p>
         </fieldset>
       )}
+      {gameId === "partyquiz" && (
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-white/75">題庫</legend>
+          <QuizBankPicker
+            value={settings.quizBank ?? "mix"}
+            deck={quizDeck}
+            onSelect={(bank, deck) => {
+              if (onQuizBankSelect) onQuizBankSelect(bank, deck);
+              else onChange({ quizBank: bank });
+            }}
+          />
+        </fieldset>
+      )}
       {profile.hasTimer && (
         <div>
           <label htmlFor="game-timer" className="mb-2 block text-sm font-medium text-white/75">
             {profile.timerLabel}：<strong className="tabular-nums text-white">{settings.timer}</strong>
           </label>
-          <input
-            id="game-timer"
-            aria-describedby="game-timer-hint"
-            type="range"
-            min={profile.timerMin}
-            max={profile.timerMax}
-            value={settings.timer}
-            onChange={(e) => onChange({ timer: Number(e.target.value) })}
-            className="h-8 w-full accent-violet-400"
-          />
-          <p id="game-timer-hint" className="text-xs leading-relaxed text-white/60">
+          {profile.timerChoices ? (
+            <div className="mt-1 flex flex-wrap gap-2" role="radiogroup" aria-label={profile.timerLabel}>
+              {profile.timerChoices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.timer === choice}
+                  onClick={() => onChange({ timer: choice })}
+                  className={cn(
+                    "min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold",
+                    settings.timer === choice
+                      ? "border-cyan-400/60 bg-cyan-500/20 text-cyan-100"
+                      : "border-white/10 bg-white/5 text-white/65",
+                  )}
+                >
+                  {choice} 秒
+                </button>
+              ))}
+            </div>
+          ) : (
+            <input
+              id="game-timer"
+              aria-describedby="game-timer-hint"
+              type="range"
+              min={profile.timerMin}
+              max={profile.timerMax}
+              value={settings.timer}
+              onChange={(e) => onChange({ timer: Number(e.target.value) })}
+              className="h-8 w-full accent-violet-400"
+            />
+          )}
+          <p id="game-timer-hint" className="mt-2 text-xs leading-relaxed text-white/60">
             {profile.timerHint}
           </p>
         </div>
@@ -114,18 +157,40 @@ export function RoomSettingsFields({
           <label htmlFor="game-rounds" className="mb-2 block text-sm font-medium text-white/75">
             {profile.roundsLabel}
           </label>
-          <select
-            id="game-rounds"
-            value={settings.rounds}
-            onChange={(e) => onChange({ rounds: Number(e.target.value) })}
-            className="min-h-11 w-full rounded-xl border border-white/20 bg-[#141522] px-3 py-2 text-base"
-          >
-            {Array.from({ length: profile.maxRounds }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                {i + 1}
-              </option>
-            ))}
-          </select>
+          {profile.roundChoices ? (
+            <div className="mt-1 flex flex-wrap gap-2" role="radiogroup" aria-label={profile.roundsLabel}>
+              {profile.roundChoices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.rounds === choice}
+                  onClick={() => onChange({ rounds: choice })}
+                  className={cn(
+                    "min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold",
+                    settings.rounds === choice
+                      ? "border-cyan-400/60 bg-cyan-500/20 text-cyan-100"
+                      : "border-white/10 bg-white/5 text-white/65",
+                  )}
+                >
+                  {choice} 題
+                </button>
+              ))}
+            </div>
+          ) : (
+            <select
+              id="game-rounds"
+              value={settings.rounds}
+              onChange={(e) => onChange({ rounds: Number(e.target.value) })}
+              className="min-h-11 w-full rounded-xl border border-white/20 bg-[#141522] px-3 py-2 text-base"
+            >
+              {Array.from({ length: profile.maxRounds }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          )}
           {gameId === "drawandguess" && (
             <p className="mt-2 text-xs text-white/60">每輪讓所有在線玩家各畫一次，不會有人被跳過。</p>
           )}

@@ -20,6 +20,7 @@ import { normalizeSettings } from "@/constants/gameSettings";
 import { RoomSettingsFields } from "@/components/game/RoomSettingsFields";
 import { HostModePicker } from "@/components/game/HostModePicker";
 import { useHostModeChoice } from "@/hooks/useHostModeChoice";
+import type { QuizBank, SavedQuizDeck } from "@/lib/quizDeck";
 
 interface Props {
   gameId: string;
@@ -33,6 +34,7 @@ export default function CreateRoomClient({ gameId }: Props) {
   const [savedNickname, setSavedNickname] = useLocalStorage(NICKNAME_KEY, "");
   const [nickname, setNickname] = useState("");
   const [settings, setSettings] = useState<RoomSettings>(() => normalizeSettings(gameId));
+  const [quizDeck, setQuizDeck] = useState<SavedQuizDeck | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const hostChoice = useHostModeChoice();
@@ -43,7 +45,8 @@ export default function CreateRoomClient({ gameId }: Props) {
 
   const rawNickname = nickname || (typeof savedNickname === "string" ? savedNickname : String(savedNickname ?? ""));
   const effectiveNickname = typeof rawNickname === "string" ? rawNickname : String(rawNickname);
-  const canSubmit = effectiveNickname.trim().length > 0 && !submitting;
+  const needsDeck = gameId === "partyquiz" && settings.quizBank === "custom";
+  const canSubmit = effectiveNickname.trim().length > 0 && !submitting && (!needsDeck || Boolean(quizDeck));
 
   const handleCreate = async () => {
     if (!canSubmit) return;
@@ -52,7 +55,8 @@ export default function CreateRoomClient({ gameId }: Props) {
     try {
       const cleanName = sanitizeNickname(effectiveNickname);
       setSavedNickname(cleanName);
-      const roomCode = await createRoom(game.id, cleanName, settings, undefined, hostChoice.options);
+      const privateHost = needsDeck && quizDeck ? { quizDeck } : undefined;
+      const roomCode = await createRoom(game.id, cleanName, settings, undefined, hostChoice.options, privateHost);
       addRecentRoom({ code: roomCode, nickname: cleanName, role: "host" });
       router.push(`/room/${roomCode}/host`);
     } catch (e) {
@@ -119,9 +123,17 @@ export default function CreateRoomClient({ gameId }: Props) {
             gameId={gameId}
             settings={settings}
             onChange={(patch) => setSettings((current) => ({ ...current, ...patch }))}
+            quizDeck={quizDeck}
+            onQuizBankSelect={(bank: QuizBank, deck?: SavedQuizDeck) => {
+              setSettings((current) => ({ ...current, quizBank: bank }));
+              if (deck) setQuizDeck(deck);
+            }}
           />
 
-          <ErrorNote>{error}</ErrorNote>
+          <ErrorNote>
+            {error ||
+              (needsDeck && !quizDeck ? "自訂題庫模式請先選擇或新增一份題庫，才能建立房間。" : "")}
+          </ErrorNote>
 
           <Button
             type="submit"

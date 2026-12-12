@@ -56,6 +56,7 @@ import {
 import { activeParticipantCount } from "@/engine/participants";
 import { resolveHostRole } from "@/lib/hostMode";
 import { setServerOffset } from "@/engine/clock";
+import { parseQuizDeck, type QuizBank, type QuizDeck } from "@/lib/quizDeck";
 
 /** How often the host advances the game clock. */
 const TICK_MS = 1000;
@@ -95,6 +96,8 @@ interface RoomContextValue {
     sessionPlan?: RoomSessionPlan,
     /** How the host device is set up. Omitted = the classic big-screen room. */
     options?: HostModeOptions,
+    /** Host-only secrets to seed the room with (派對搶答王's custom deck). */
+    privateHost?: Record<string, unknown>,
   ) => Promise<string>;
   joinRoom: (roomCode: string, nickname: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
@@ -111,6 +114,11 @@ interface RoomContextValue {
   /** Finish the current session game and load the next one. Null once the session is over. */
   advanceSession: () => Promise<RoomSessionPlan | null>;
   updateSettings: (patch: Partial<RoomSettings>) => Promise<void>;
+  /**
+   * 派對搶答王 lobby: switch banks. Picking 自訂題庫 needs the deck itself —
+   * either a freshly chosen one or the one already attached to the room.
+   */
+  updateQuizBank: (bank: QuizBank, deck?: QuizDeck) => Promise<void>;
   submitAction: (action: unknown) => Promise<void>;
   /** RESULTS screen: vote which game to play next (host still decides). */
   voteNextGame: (gameId: string) => Promise<void>;
@@ -524,6 +532,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       settings?: RoomSettings,
       sessionPlan?: RoomSessionPlan,
       options?: HostModeOptions,
+      privateHost?: Record<string, unknown>,
     ): Promise<string> => {
       const game = GAMES.find((g) => g.id === gameId);
       if (!game) throw new Error("找不到這個遊戲");
@@ -566,6 +575,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
               gameState: {},
               ...(sessionPlan ? { sessionPlan } : {}),
               ...(hostMode === "phone" ? { hostMode } : {}),
+              ...(privateHost ? { privateHost } : {}),
             };
             const result = await withTimeout(
               runTransaction(ref(db, `rooms/${candidate}`), (current) => {
@@ -630,6 +640,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         gameState: {},
         ...(sessionPlan ? { sessionPlan } : {}),
         ...(hostMode === "phone" ? { hostMode } : {}),
+        ...(privateHost ? { privateHost } : {}),
       };
       if (!saveLocalRoom(newRoom))
         throw new Error("這個瀏覽器的儲存空間不足，房間無法建立。請關閉其他分頁或清除網站資料後再試一次。");
@@ -914,6 +925,21 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     [mutateHostRoom],
   );
 
+  const updateQuizBank = useCallback(
+    (bank: QuizBank, deck?: QuizDeck) =>
+      mutateHostRoom((current) => {
+        if (current.status !== "LOBBY") throw new Error("遊戲進行中不能更換題庫");
+        if (current.gameId !== "partyquiz") throw new Error("這款遊戲沒有題庫設定");
+        const settings = normalizeSettings(current.gameId, { ...current.settings, quizBank: bank });
+        if (bank !== "custom") return { ...current, settings };
+        // Keep using the deck already in the room when no new one was picked.
+        const stored = deck ? parseQuizDeck(deck, false) : current.privateHost?.quizDeck;
+        if (!stored) throw new Error("請先選擇或新增一份自訂題庫");
+        return { ...current, settings, privateHost: { ...(current.privateHost ?? {}), quizDeck: stored } };
+      }),
+    [mutateHostRoom],
+  );
+
   const submitAction = useCallback(
     async (action: unknown) => {
       if (!room || !user) throw new Error("尚未加入房間");
@@ -1105,6 +1131,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         startSession,
         advanceSession,
         updateSettings,
+        updateQuizBank,
         submitAction,
         voteNextGame,
         toggleReady,

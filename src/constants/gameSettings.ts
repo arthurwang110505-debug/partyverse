@@ -1,5 +1,6 @@
 import { DEFAULT_ROOM_SETTINGS } from "./room";
 import type { RoomSettings } from "@/types";
+import { quizBank } from "@/lib/quizDeck";
 
 export interface GameSettingsProfile {
   timerLabel: string;
@@ -7,9 +8,13 @@ export interface GameSettingsProfile {
   timerMin: number;
   timerMax: number;
   defaultTimer: number;
+  /** When present, the timer offers these exact choices instead of a slider. */
+  timerChoices?: number[];
   roundsLabel: string;
   defaultRounds: number;
   maxRounds: number;
+  /** When present, the round count offers these exact choices instead of 1…max. */
+  roundChoices?: number[];
   hasDifficulty: boolean;
   /** Game-specific names for the three difficulty buttons (default 輕鬆／普通／挑戰). */
   difficultyLegend?: string;
@@ -189,6 +194,18 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
     difficultyHint:
       "差幾倍就 0 分：寬鬆差 10 倍、普通差 5 倍、嚴格差 3 倍；年份題依題目的誤差範圍調整。最接近的人每題另加 20 分。",
   },
+  partyquiz: {
+    timerLabel: "每題作答秒數",
+    timerHint: "全員作答完會提早揭曉。答對基礎 500 分，再依實際點擊速度加 0–500；連對 3 題起另有連勝加分。",
+    timerMin: 10,
+    timerMax: 60,
+    defaultTimer: 20,
+    timerChoices: [10, 15, 20, 30, 60],
+    roundsLabel: "題數",
+    defaultRounds: 10,
+    maxRounds: 30,
+    roundChoices: [5, 10, 15, 20, 30],
+  },
 };
 export function gameSettingsProfile(gameId: string): GameSettingsProfile {
   return { ...BASE, ...PROFILES[gameId] };
@@ -198,14 +215,24 @@ function integer(value: unknown, fallback: number, min: number, max: number): nu
     ? Math.min(max, Math.max(min, Math.round(value)))
     : fallback;
 }
+/** Snap to the nearest offered choice when a profile lists exact values. */
+function snap(value: number, choices: number[] | undefined): number {
+  if (!choices?.length) return value;
+  return choices.reduce((best, choice) => (Math.abs(choice - value) < Math.abs(best - value) ? choice : best), choices[0]);
+}
+
 export function normalizeSettings(gameId: string, input: Partial<RoomSettings> = {}): RoomSettings {
   const profile = gameSettingsProfile(gameId);
+  const timer = snap(integer(input.timer, profile.defaultTimer, profile.timerMin, profile.timerMax), profile.timerChoices);
+  const rounds = snap(integer(input.rounds, profile.defaultRounds, 1, profile.maxRounds), profile.roundChoices);
   return {
     ...DEFAULT_ROOM_SETTINGS,
-    timer: integer(input.timer, profile.defaultTimer, profile.timerMin, profile.timerMax),
-    rounds: integer(input.rounds, profile.defaultRounds, 1, profile.maxRounds),
+    timer,
+    rounds,
     difficulty: ["easy", "medium", "hard"].includes(input.difficulty ?? "") ? input.difficulty! : "easy",
     soundEnabled: input.soundEnabled !== false,
     ageMode: input.ageMode === "adults" ? "adults" : "family",
+    // Only 派對搶答王 carries a bank choice; other games drop the field entirely.
+    ...(gameId === "partyquiz" ? { quizBank: quizBank(input.quizBank) } : {}),
   };
 }

@@ -25,6 +25,7 @@ import PlayBrainTeaser from "./views/PlayBrainTeaser";
 import PlayFollowMe from "./views/PlayFollowMe";
 import PlayGeoGuessr from "./views/PlayGeoGuessr";
 import PlayEstimation from "./views/PlayEstimation";
+import PlayPartyQuiz from "./views/PlayPartyQuiz";
 import { preloadWordDictionary } from "@/hooks/useWordDictionary";
 import { useEffect } from "react";
 
@@ -48,6 +49,7 @@ const VIEWS: Record<string, ComponentType> = {
   followme: PlayFollowMe,
   geoguessr: PlayGeoGuessr,
   estimation: PlayEstimation,
+  partyquiz: PlayPartyQuiz,
 };
 
 /** Dispatch first: never interpret another game's state as bomb state. */

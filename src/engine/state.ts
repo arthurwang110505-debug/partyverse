@@ -34,6 +34,10 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
     arrays: ["questionOrder", "usedPromptIds", "closestIds"],
     maps: ["guesses", "guessed", "roundPoints"],
   },
+  partyquiz: {
+    arrays: ["questionOrder", "usedPromptIds"],
+    maps: ["answers", "submitted", "stats", "roundPoints", "rankChanges"],
+  },
 };
 export function arrayValue(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.filter((item) => item != null);

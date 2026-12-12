@@ -19,6 +19,7 @@ import { BRAIN_GAME_ID } from "./brainTeaser";
 import { FOLLOW_GAME_ID } from "./followMe";
 import { GEO_GAME_ID } from "./geoGuessr";
 import { ESTIMATION_GAME_ID } from "./estimation";
+import { PARTY_QUIZ_GAME_ID } from "./partyQuiz";
 
 function createMockRoom(gameId: string): Room<any> {
   return {
@@ -43,9 +44,9 @@ function createMockRoom(gameId: string): Room<any> {
   };
 }
 
-describe("All 19 Games Engine Registry", () => {
-  it("registers all 19 games as playable", () => {
-    expect(playableGameIds()).toHaveLength(19);
+describe("All 20 Games Engine Registry", () => {
+  it("registers all 20 games as playable", () => {
+    expect(playableGameIds()).toHaveLength(20);
     const ids = [
       "bombcountdown",
       WEREWOLF_GAME_ID,
@@ -66,6 +67,7 @@ describe("All 19 Games Engine Registry", () => {
       FOLLOW_GAME_ID,
       GEO_GAME_ID,
       ESTIMATION_GAME_ID,
+      PARTY_QUIZ_GAME_ID,
     ];
     for (const id of ids) {
       expect(isPlayable(id)).toBe(true);
