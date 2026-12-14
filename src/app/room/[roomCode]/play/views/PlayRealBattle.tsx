@@ -83,6 +83,54 @@ export default function PlayRealBattle() {
     return () => window.removeEventListener("deviceorientation", onOrientation);
   }, [mode, pushHeading]);
 
+  // Keyboard is available alongside the pointer joystick on laptops and desktops.
+  useEffect(() => {
+    if (mode !== "joystick" || !battling) return;
+    const keys = new Set<string>();
+    const directions: Record<string, string> = {
+      arrowup: "up", w: "up", arrowdown: "down", s: "down",
+      arrowleft: "left", a: "left", arrowright: "right", d: "right",
+    };
+    const update = () => {
+      const held = (direction: string) => [...keys].some((key) => directions[key] === direction);
+      const x = Number(held("right")) - Number(held("left"));
+      const y = Number(held("down")) - Number(held("up"));
+      pushHeading(dragHeading(x * JOYSTICK_RADIUS, y * JOYSTICK_RADIUS, JOYSTICK_RADIUS));
+    };
+    const down = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const target = event.target as HTMLElement | null;
+      if (!directions[key] || event.altKey || event.ctrlKey || event.metaKey ||
+          target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "")) return;
+      event.preventDefault();
+      keys.add(key);
+      update();
+    };
+    const up = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (!keys.has(key)) return;
+      event.preventDefault();
+      keys.delete(key);
+      update();
+    };
+    const stop = () => {
+      if (!keys.size) return;
+      keys.clear();
+      pushHeading({ dx: 0, dy: 0 });
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", stop);
+    document.addEventListener("visibilitychange", stop);
+    return () => {
+      stop();
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", stop);
+      document.removeEventListener("visibilitychange", stop);
+    };
+  }, [mode, battling, pushHeading]);
+
   // Stand still when the phone is put away, and when the battle starts/ends re-send.
   useEffect(() => {
     const stop = () => {
@@ -184,8 +232,8 @@ export default function PlayRealBattle() {
             <Button variant="accent" className="w-full" onClick={() => void enableTilt()}>
               開啟傾斜控制
             </Button>
-            <button type="button" className="text-xs text-white/50 underline" onClick={() => setMode("joystick")}>
-              改用搖桿
+            <button type="button" aria-label="改用搖桿" className="text-xs text-white/50 underline" onClick={() => setMode("joystick")}>
+              改用搖桿或鍵盤
             </button>
             <p className="text-[11px] text-white/45">建議先鎖定螢幕旋轉，避免畫面轉向。</p>
           </section>
@@ -232,7 +280,7 @@ export default function PlayRealBattle() {
                 aria-hidden="true"
               />
             </div>
-            <p className="text-xs text-white/55">按住拖動，可以斜著走；放開就停下</p>
+            <p className="text-xs text-white/55">按住拖動，或使用方向鍵／WASD 移動；放開就停下</p>
             <button type="button" className="text-xs text-white/50 underline" onClick={() => void enableTilt()}>
               改用傾斜控制
             </button>

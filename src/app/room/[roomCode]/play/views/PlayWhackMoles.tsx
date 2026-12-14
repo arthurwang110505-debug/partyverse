@@ -75,7 +75,7 @@ export default function PlayWhackMoles() {
   };
 
   return (
-    <PlayShell round={`第 ${state.currentRound} / ${state.totalRounds} 回合`}>
+    <PlayShell className="sm:max-w-xl" round={`第 ${state.currentRound} / ${state.totalRounds} 回合`}>
       <div className="flex flex-1 flex-col items-center px-4 py-5 text-center">
         {state.phase === "round_intro" && (
           <>
@@ -90,7 +90,7 @@ export default function PlayWhackMoles() {
 
         {state.phase === "hunting" && (
           <>
-            <div className="mb-3 flex w-full max-w-xs items-center justify-between text-sm font-bold">
+            <div className="mb-3 flex w-full max-w-xs sm:max-w-md items-center justify-between text-sm font-bold">
               <span className="text-amber-300">本回合 {myHits} 下</span>
               <span className={myStreak >= COMBO_SIZE - 1 ? "animate-pulse text-emerald-300" : "text-white/50"}>
                 連擊 {myStreak}
@@ -103,7 +103,7 @@ export default function PlayWhackMoles() {
               {stunned ? `😵 敲空了！-${MISS_PENALTY} 分，暈眩中…` : `敲空會 -${MISS_PENALTY} 分並暈眩一下，瞄準再敲！`}
             </p>
             <div
-              className={`grid w-full max-w-xs grid-cols-3 gap-2.5 transition-opacity ${stunned ? "opacity-40 grayscale" : ""}`}
+              className={`grid w-full max-w-xs sm:max-w-md grid-cols-3 gap-2.5 transition-opacity ${stunned ? "opacity-40 grayscale" : ""}`}
               aria-disabled={stunned || undefined}
             >
               {Array.from({ length: 9 }, (_, cell) => {
@@ -117,6 +117,10 @@ export default function PlayWhackMoles() {
                     onPointerDown={(e) => {
                       e.preventDefault();
                       void whack(cell);
+                    }}
+                    onClick={(e) => {
+                      // Pointer presses are handled immediately above; keyboard activation has detail 0.
+                      if (e.detail === 0) void whack(cell);
                     }}
                     className={`flex aspect-square touch-manipulation select-none items-center justify-center rounded-2xl border-2 text-4xl transition-all active:scale-90 ${
                       fb ? (fb.hit ? "border-emerald-300 bg-emerald-500/40" : "border-red-400/60 bg-red-500/20") : up ? "border-amber-300 bg-amber-500/30 shadow-[0_0_20px_rgba(251,191,36,0.45)]" : "border-white/15 bg-white/5"

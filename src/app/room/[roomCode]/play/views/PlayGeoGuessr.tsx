@@ -62,7 +62,7 @@ export default function PlayGeoGuessr() {
   }
 
   return (
-    <PlayShell round={`第 ${state.currentRound} / ${state.totalRounds} 個地點`}>
+    <PlayShell className="sm:max-w-xl" round={`第 ${state.currentRound} / ${state.totalRounds} 個地點`}>
       <div className="text-center">
         <p className="mb-1 mt-2 text-xs font-bold uppercase tracking-wider text-sky-300">🌍 環遊世界猜猜看</p>
 
@@ -123,7 +123,7 @@ export default function PlayGeoGuessr() {
               >
                 {locked ? "✓ 已插旗，可以繼續逛" : pin ? "🗺️ 回地圖送出" : "🗺️ 打開地圖插旗"}
               </button>
-              <p className="mt-2 text-xs text-white/50">拖曳環顧、雙指縮放，點箭頭沿著路走。</p>
+              <p className="mt-2 text-xs text-white/50">拖曳環顧、雙指或滾輪縮放，點箭頭沿著路走。</p>
             </div>
 
             {tab === "map" && (
@@ -161,7 +161,7 @@ export default function PlayGeoGuessr() {
                 >
                   👀 回街景再看看
                 </button>
-                <p className="mt-2 text-xs text-white/50">雙指縮放或按＋放大，拖曳移動地圖。送出後不能改。</p>
+                <p className="mt-2 text-xs text-white/50">雙指、滾輪或按＋縮放，拖曳移動地圖。送出後不能改。</p>
               </>
             )}
             <div className="mt-3">

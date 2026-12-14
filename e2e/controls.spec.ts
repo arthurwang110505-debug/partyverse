@@ -254,3 +254,22 @@ test("估算王: keypad guesses stay secret until the reveal, then the TV lines 
   await expect(phone.getByText("完全正確！", { exact: false })).toBeVisible();
   await expect(other.getByText(/多了 20 倍/)).toBeVisible();
 });
+
+test("大亂鬥: desktop keyboard steers diagonally and stops on blur", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const room = startPlayingRoom(testRoom("realbattle"), Date.now());
+  Object.assign(room.gameState, {
+    phase: "battle", timeLeft: 40, settledAt: Date.now(), items: [],
+    positions: { p1: { x: 20, y: 50, score: 0 }, p2: { x: 80, y: 15, score: 0 }, p3: { x: 80, y: 85, score: 0 }, p4: { x: 50, y: 90, score: 0 } },
+  });
+  await seed(page, room, "p1");
+  await page.goto(`/room/${room.id}/play`);
+  await page.getByRole("button", { name: "改用搖桿" }).click();
+  await page.keyboard.down("w");
+  await page.keyboard.down("d");
+  await expect.poll(async () => ((await readRoom(page, room.id)).gameState.positions as Record<string, Pos>).p1.dx).toBeGreaterThan(0);
+  await expect.poll(async () => ((await readRoom(page, room.id)).gameState.positions as Record<string, Pos>).p1.dy).toBeLessThan(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect.poll(async () => ((await readRoom(page, room.id)).gameState.positions as Record<string, Pos>).p1.dx ?? 0).toBe(0);
+  await expect.poll(async () => ((await readRoom(page, room.id)).gameState.positions as Record<string, Pos>).p1.dy ?? 0).toBe(0);
+});

@@ -183,7 +183,7 @@ export default function PlayDrawAndGuess() {
   };
 
   return (
-    <PlayShell round={`${state.currentRound} / ${state.totalRounds}`}>
+    <PlayShell className="sm:max-w-xl" round={`${state.currentRound} / ${state.totalRounds}`}>
       <div className="space-y-4 pt-4">
         <RoundTimer
           compact
