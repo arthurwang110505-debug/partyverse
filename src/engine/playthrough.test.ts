@@ -118,18 +118,18 @@ describe("full match playthroughs (all games reach results)", () => {
     expect((room.gameState as { phase: string }).phase).toBe("result");
   });
 
-  it("christmasgift: players pick boxes across rounds until final results", () => {
+  it("redpacket: players pick packets across rounds until final results", () => {
     const room = playMatch(
-      "christmasgift",
+      "redpacket",
       (r, runner) => {
         const s = r.gameState as {
           phase: string;
-          boxes: Array<{ id: string }>;
+          packets: Array<{ id: string }>;
           picks: Record<string, string>;
         };
         if (s.phase !== "picking") return;
         playerIds(r).forEach((id, idx) => {
-          if (!s.picks[id]) runner.submit(id, { type: "pickBox", boxId: s.boxes[idx % s.boxes.length].id });
+          if (!s.picks[id]) runner.submit(id, { type: "pickPacket", packetId: s.packets[idx % s.packets.length].id });
         });
       },
       { settings: { rounds: 2, timer: 8 } },
@@ -634,7 +634,7 @@ describe("full match playthroughs (all games reach results)", () => {
       [
         "aibullshit",
         "bombcountdown",
-        "christmasgift",
+        "redpacket",
         "drawandguess",
         "fireworkmaster",
         "kingtonight",

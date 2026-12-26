@@ -5,7 +5,7 @@ import { PLAY_MODES } from "@/constants/playModes";
 import { playableGameIds } from "@/engine";
 import GameCard from "@/components/GameCard";
 import Navbar from "@/components/Navbar";
-import { ChristmasBanner } from "@/components/ChristmasBanner";
+import { NewYearBanner } from "@/components/NewYearBanner";
 
 /** Retro LED Dot Matrix Cluster Component */
 function LedMatrixBlock({
@@ -119,7 +119,7 @@ export default function Home() {
           <p className="mx-auto mt-6 mb-10 max-w-2xl font-mono text-sm leading-relaxed text-cyan-100/70 sm:text-base md:text-lg">
             一間房，{GAMES.length} 款遊戲。電視當舞台，也可以只用一支手機主持。
             <br />
-            免下載、免註冊，揪朋友一起開趴！（🎄 聖誕特別企劃 ＆ 🌍 環遊世界猜猜看熱烈上線）
+            免下載、免註冊，揪朋友一起開趴！（🧧 新春特別企劃 ＆ 🌍 環遊世界猜猜看熱烈上線）
           </p>
 
           {/* CYBERPUNK NEON CALL-TO-ACTION BUTTONS */}
@@ -167,9 +167,9 @@ export default function Home() {
             </Link>
           </div>
 
-          {/* CHRISTMAS SPECIAL OFFER SHOWCASE */}
+          {/* LUNAR NEW YEAR SPECIAL SHOWCASE */}
           <div className="mx-auto mt-10 w-full min-w-0 max-w-5xl">
-            <ChristmasBanner />
+            <NewYearBanner />
           </div>
 
           {/* DUAL TERMINAL HARDWARE SHOWCASE WITH LED MATRICES */}

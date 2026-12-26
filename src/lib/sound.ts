@@ -234,22 +234,22 @@ class SoundEffects {
     }
   }
 
-  /** Festive Christmas jingle-bell motif for special holiday reveals & gift swaps. */
-  playJingle() {
+  /** Bright pentatonic Lunar New Year motif for red-packet reveals and the results stage. */
+  playNewYearChime() {
     if (muted) return;
     try {
       this.init();
       if (!this.ctx) return;
       const now = this.ctx.currentTime;
-      // E5-E5-E5, E5-E5-E5, E5-G5-C5-D5-E5
+      // D5-E5-F#5-A5 (宮商角徵羽) run, then a bright A5-B5-D6 rise like 鑼鼓.
       const notes: Array<[number, number, number]> = [
-        [659.25, 0, 0.14],
-        [659.25, 0.16, 0.14],
-        [659.25, 0.32, 0.26],
-        [783.99, 0.62, 0.14],
-        [523.25, 0.78, 0.14],
-        [587.33, 0.94, 0.14],
-        [659.25, 1.1, 0.38],
+        [587.33, 0, 0.12],
+        [659.25, 0.12, 0.12],
+        [739.99, 0.24, 0.12],
+        [880.0, 0.36, 0.14],
+        [880.0, 0.6, 0.16],
+        [987.77, 0.78, 0.16],
+        [1174.66, 0.96, 0.42],
       ];
       for (const [freq, offset, dur] of notes) {
         const osc = this.ctx.createOscillator();

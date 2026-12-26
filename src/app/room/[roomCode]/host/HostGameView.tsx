@@ -9,7 +9,7 @@ import { SessionClockBadge } from "@/components/game/SessionClockBadge";
 import { isPhoneHostRoom } from "@/lib/hostMode";
 import HostBombCountdown from "./views/HostBombCountdown";
 import HostWerewolf from "./views/HostWerewolf";
-import HostChristmasGift from "./views/HostChristmasGift";
+import HostRedPacket from "./views/HostRedPacket";
 import HostAiBullshit from "./views/HostAiBullshit";
 import HostUndercover from "./views/HostUndercover";
 import HostSong3Seconds from "./views/HostSong3Seconds";
@@ -33,7 +33,7 @@ import { useEffect } from "react";
 const VIEWS: Record<string, ComponentType> = {
   bombcountdown: HostBombCountdown,
   werewolf: HostWerewolf,
-  christmasgift: HostChristmasGift,
+  redpacket: HostRedPacket,
   aibullshit: HostAiBullshit,
   whoisundercoveragent: HostUndercover,
   song3seconds: HostSong3Seconds,

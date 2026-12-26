@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Room } from "@/types";
 import { getGameEngine, isPlayable, playableGameIds } from "./index";
 import { WerewolfEngine, WEREWOLF_GAME_ID } from "./werewolf";
-import { ChristmasGiftEngine, CHRISTMAS_GAME_ID } from "./christmasGift";
+import { RedPacketEngine, REDPACKET_GAME_ID } from "./redPacket";
 import { AIBullshitEngine, AIBULLSHIT_GAME_ID } from "./aiBullshit";
 import { WhoIsUndercoverEngine, UNDERCOVER_GAME_ID } from "./whoIsUndercover";
 import { Song3SecondsEngine, SONG_GAME_ID } from "./song3Seconds";
@@ -50,7 +50,7 @@ describe("All 20 Games Engine Registry", () => {
     const ids = [
       "bombcountdown",
       WEREWOLF_GAME_ID,
-      CHRISTMAS_GAME_ID,
+      REDPACKET_GAME_ID,
       AIBULLSHIT_GAME_ID,
       UNDERCOVER_GAME_ID,
       SONG_GAME_ID,
@@ -97,19 +97,19 @@ describe("Werewolf Engine", () => {
   });
 });
 
-describe("Christmas Gift Engine", () => {
-  it("creates gift boxes, records picks, and scores reveal", () => {
-    const room = createMockRoom(CHRISTMAS_GAME_ID);
-    const state = ChristmasGiftEngine.createGame(room);
+describe("Red Packet Engine", () => {
+  it("creates red packets, records picks, and scores reveal", () => {
+    const room = createMockRoom(REDPACKET_GAME_ID);
+    const state = RedPacketEngine.createGame(room);
     expect(state.phase).toBe("picking");
-    expect(state.boxes).toHaveLength(5);
+    expect(state.packets).toHaveLength(5);
 
     room.gameState = state;
-    let next = ChristmasGiftEngine.handlePlayerAction(room, "p1", { type: "pickBox", boxId: state.boxes[0].id });
+    let next = RedPacketEngine.handlePlayerAction(room, "p1", { type: "pickPacket", packetId: state.packets[0].id });
     room.gameState = next;
-    next = ChristmasGiftEngine.handlePlayerAction(room, "p2", { type: "pickBox", boxId: state.boxes[1].id });
+    next = RedPacketEngine.handlePlayerAction(room, "p2", { type: "pickPacket", packetId: state.packets[1].id });
     room.gameState = next;
-    next = ChristmasGiftEngine.handlePlayerAction(room, "p3", { type: "pickBox", boxId: state.boxes[2].id });
+    next = RedPacketEngine.handlePlayerAction(room, "p3", { type: "pickPacket", packetId: state.packets[2].id });
 
     expect(next.phase).toBe("reveal");
     expect(Object.values(next.currentScores).some((v) => v > 0)).toBe(true);

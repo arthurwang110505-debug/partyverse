@@ -22,9 +22,9 @@ export function submissionProgress(room: Room, playerId?: string) {
       const author = (state.pending as { playerId?: string } | null)?.playerId;
       ids = ids.filter((id) => id !== author);
     }
-  } else if (room.gameId === "christmasgift" && state.phase === "picking") {
+  } else if (room.gameId === "redpacket" && state.phase === "picking") {
     key = "picks";
-    prompt = "請在手機選擇一個聖誕禮盒";
+    prompt = "請在手機選擇一個新年紅包";
   } else if (room.gameId === "aibullshit" && state.phase === "submitting") {
     key = "doneIds";
     prompt = "寫下假答案（最多 2 個），寫完按「完成」";

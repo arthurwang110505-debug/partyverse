@@ -39,8 +39,8 @@ for (const gameId of playableGameIds()) {
       await expect(page.getByText("連接房間中…", { exact: true })).toHaveCount(0);
       await expect(page.getByText("找不到這個遊戲，請回大廳重新選擇。")).toHaveCount(0);
       await expect(page.getByText(/得分：/).or(page.getByText(`房間 ${room.id}`, { exact: true }))).toBeVisible();
-      // Snowfall must be completely unmounted on every live game surface.
-      await expect(page.locator(".christmas-snowflake")).toHaveCount(0);
+      // The lantern layer must be completely unmounted on every live game surface.
+      await expect(page.locator(".newyear-festoon")).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   }
@@ -50,9 +50,9 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   page: tv,
   context,
 }) => {
-  await tv.goto("/create/christmasgift");
+  await tv.goto("/create/redpacket");
   await tv.getByLabel("房主暱稱（顯示在電視上）").fill("客廳電視");
-  await tv.getByLabel("拆禮回合數", { exact: true }).selectOption("1");
+  await tv.getByLabel("抽紅包回合數", { exact: true }).selectOption("1");
   await tv.getByRole("button", { name: "建立房間", exact: true }).click();
   await tv.waitForURL(/\/room\/[^/]+\/host$/);
   const code = tv.url().split("/").at(-2)!;
@@ -70,9 +70,9 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   );
   const room = await readRoom(tv, code);
   expect(Object.keys(room.players)).toHaveLength(5);
-  // Lobby keeps the festive layer on both screens.
-  await expect(tv.locator(".christmas-snowflake")).toHaveCount(24);
-  await expect(phones[0].locator(".christmas-snowflake")).toHaveCount(24);
+  // Lobby keeps the festive lantern layer on both screens.
+  await expect(tv.locator(".newyear-festoon")).toHaveCount(24);
+  await expect(phones[0].locator(".newyear-festoon")).toHaveCount(24);
   const ids = await Promise.all(
     phones.map((phone) => phone.evaluate(() => sessionStorage.getItem("partyverse_local_uid"))),
   );
@@ -81,9 +81,9 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   await expect.poll(async () => (await readRoom(tv, code)).status).toBe("PLAYING");
   expect((await readRoom(tv, code)).participantIds).toHaveLength(4);
   await expect(tv.getByText("0 / 4 位玩家已看懂")).toBeVisible();
-  // Briefing and live rounds have no snow on stage or controllers.
-  await expect(tv.locator(".christmas-snowflake")).toHaveCount(0);
-  await expect(phones[0].locator(".christmas-snowflake")).toHaveCount(0);
+  // Briefing and live rounds have no lanterns on stage or controllers.
+  await expect(tv.locator(".newyear-festoon")).toHaveCount(0);
+  await expect(phones[0].locator(".newyear-festoon")).toHaveCount(0);
   await phones[0].getByRole("button", { name: "我看懂了，準備好了", exact: true }).click();
   await expect(tv.getByText("1 / 4 位玩家已看懂")).toBeVisible();
   expect((await readRoom(tv, code)).gameState.phase).toBe("rules");
@@ -92,7 +92,7 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   await Promise.all(
     phones.slice(1).map((phone) => phone.getByRole("button", { name: "我看懂了，準備好了", exact: true }).click()),
   );
-  // Two pairs pick two distinct boxes so at least one pair shares a positive prize (guaranteed co-winners).
+  // Two pairs pick two distinct packets so at least one pair shares a positive prize (guaranteed co-winners).
   await Promise.all(
     phones.map(async (phone, i) => {
       await phone.getByRole("button", { name: /點擊秘密預訂/ }).nth(i < 2 ? 0 : 1).click();
@@ -104,8 +104,8 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   expect(await phones[0].evaluate(() => sessionStorage.getItem("partyverse_local_uid"))).toBe(ids[0]);
   await tv.waitForURL(new RegExp(`/room/${code}/results$`));
   await expect(tv.getByText("並列冠軍：", { exact: false })).toBeVisible();
-  // Results screen restores snowfall.
-  await expect(tv.locator(".christmas-snowflake")).toHaveCount(24);
+  // Results screen restores the lantern layer.
+  await expect(tv.locator(".newyear-festoon")).toHaveCount(24);
   await tv.getByRole("button", { name: "再玩一次（回大廳）" }).click();
   await expect(tv).toHaveURL(new RegExp(`/room/${code}/host$`));
   await Promise.all(
@@ -190,7 +190,7 @@ test("late joiner sees a spectator controller instead of being assigned a turn",
 });
 
 test("a phone can take over a stale host and keep its controller", async ({ page }) => {
-  const room = startPlayingRoom(testRoom("christmasgift"), Date.now() - 21000);
+  const room = startPlayingRoom(testRoom("redpacket"), Date.now() - 21000);
   await seed(page, room, "p1");
   await page.goto(`/room/${room.id}/play`);
   await page.getByRole("button", { name: "由我接管房主" }).click();

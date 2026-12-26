@@ -181,20 +181,20 @@ describe("quiz answers stay hidden until reveal", () => {
     expect(villagerView.nightVictimId).toBeUndefined();
   });
 
-  it("christmasgift hides box points and kind during picking and reveals them on reveal", () => {
+  it("redpacket hides packet points and kind during picking and reveals them on reveal", () => {
     const full = {
       phase: "picking",
-      boxes: [{ id: "b1", title: "紅盒", icon: "🎁", color: "#ef4444", kind: "coal", points: -15 }],
+      packets: [{ id: "p1", title: "招財紅包", icon: "🧧", color: "#ef4444", kind: "cracker", points: -15 }],
     };
-    const { publicState, hostSecrets } = splitSecrets("christmasgift", full);
-    const pubBox = (publicState.boxes as Array<Record<string, unknown>>)[0];
-    expect(pubBox.points).toBeUndefined();
-    expect(pubBox.kind).toBeUndefined();
-    expect(pubBox.title).toBe("紅盒");
-    expect((hostSecrets.boxes as Array<Record<string, unknown>>)[0].points).toBe(-15);
+    const { publicState, hostSecrets } = splitSecrets("redpacket", full);
+    const pubPacket = (publicState.packets as Array<Record<string, unknown>>)[0];
+    expect(pubPacket.points).toBeUndefined();
+    expect(pubPacket.kind).toBeUndefined();
+    expect(pubPacket.title).toBe("招財紅包");
+    expect((hostSecrets.packets as Array<Record<string, unknown>>)[0].points).toBe(-15);
 
-    const revealed = splitSecrets("christmasgift", { ...full, phase: "reveal" });
-    expect((revealed.publicState.boxes as Array<Record<string, unknown>>)[0].points).toBe(-15);
+    const revealed = splitSecrets("redpacket", { ...full, phase: "reveal" });
+    expect((revealed.publicState.packets as Array<Record<string, unknown>>)[0].points).toBe(-15);
   });
 });
 

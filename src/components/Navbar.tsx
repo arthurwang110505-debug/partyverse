@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Gamepad2, Menu, Snowflake, X } from "lucide-react";
+import { Gamepad2, Menu, PartyPopper, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // One action per destination, shared by both layouts.
@@ -75,15 +75,15 @@ export default function Navbar() {
             <span className="text-emerald-300">PARTY</span>
             <span className="text-red-400">VERSE</span>
             <span className="ml-1.5 text-xs" aria-hidden="true">
-              🎄
+              🧧
             </span>
           </span>
         </Link>
 
         <div className="hidden items-center gap-2 md:flex">
-          <span className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200">
-            <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>🎄 聖誕特企中</span>
+          <span className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-400/40 bg-red-500/15 px-3 py-2 text-xs font-bold text-amber-200">
+            <PartyPopper className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>🧧 新春特企中</span>
           </span>
           {links}
         </div>
