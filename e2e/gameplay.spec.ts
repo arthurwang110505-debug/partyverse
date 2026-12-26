@@ -71,8 +71,8 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   const room = await readRoom(tv, code);
   expect(Object.keys(room.players)).toHaveLength(5);
   // Lobby keeps the festive lantern layer on both screens.
-  await expect(tv.locator(".newyear-festoon")).toHaveCount(24);
-  await expect(phones[0].locator(".newyear-festoon")).toHaveCount(24);
+  await expect(tv.locator(".newyear-festoon")).toHaveCount(10);
+  await expect(phones[0].locator(".newyear-festoon")).toHaveCount(10);
   const ids = await Promise.all(
     phones.map((phone) => phone.evaluate(() => sessionStorage.getItem("partyverse_local_uid"))),
   );
@@ -105,7 +105,7 @@ test("one TV and four independent demo tabs join, play, refresh, rematch and swi
   await tv.waitForURL(new RegExp(`/room/${code}/results$`));
   await expect(tv.getByText("並列冠軍：", { exact: false })).toBeVisible();
   // Results screen restores the lantern layer.
-  await expect(tv.locator(".newyear-festoon")).toHaveCount(24);
+  await expect(tv.locator(".newyear-festoon")).toHaveCount(10);
   await tv.getByRole("button", { name: "再玩一次（回大廳）" }).click();
   await expect(tv).toHaveURL(new RegExp(`/room/${code}/host$`));
   await Promise.all(

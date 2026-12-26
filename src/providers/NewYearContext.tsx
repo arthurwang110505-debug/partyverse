@@ -33,16 +33,22 @@ function pseudoRandom(seed: number): number {
   return x - Math.floor(x);
 }
 
-/** Falling lanterns, red packets and coins for the Lunar New Year campaign. */
-const FESTOONS = Array.from({ length: 24 }, (_, i) => ({
+/**
+ * A deliberately sparse layer of falling lanterns, red packets and coins.
+ * Ten faint, slow decorations read as ambience; two dozen bright ones read as
+ * clutter over the already neon landing page and game stage.
+ */
+export const FESTOON_COUNT = 10;
+
+const FESTOONS = Array.from({ length: FESTOON_COUNT }, (_, i) => ({
   id: i,
   left: Math.round(pseudoRandom(i + 1) * 96 + 2),
-  size: Math.round(14 + pseudoRandom(i + 19) * 12),
-  duration: (9 + pseudoRandom(i + 37) * 9).toFixed(2),
-  delay: (-pseudoRandom(i + 53) * 12).toFixed(2),
-  opacity: (0.32 + pseudoRandom(i + 71) * 0.44).toFixed(2),
-  drift: Math.round(pseudoRandom(i + 89) * 48 - 24),
-  glyph: i % 5 === 0 ? "✨" : i % 3 === 0 ? "🪙" : i % 2 === 0 ? "🏮" : "🧧",
+  size: Math.round(12 + pseudoRandom(i + 19) * 8),
+  duration: (13 + pseudoRandom(i + 37) * 10).toFixed(2),
+  delay: (-pseudoRandom(i + 53) * 14).toFixed(2),
+  opacity: (0.16 + pseudoRandom(i + 71) * 0.24).toFixed(2),
+  drift: Math.round(pseudoRandom(i + 89) * 40 - 20),
+  glyph: i % 4 === 0 ? "🪙" : i % 3 === 0 ? "🧧" : "🏮",
 }));
 
 function FestoonOverlay() {

@@ -5,7 +5,7 @@ import { StrictMode, type ReactNode } from "react";
 import type { Room } from "@/types";
 import { startRoomGame } from "@/lib/gameSession";
 import { startPlayingRoom, testRoom } from "@/test/fixtures";
-import { NewYearProvider, useNewYear, usePauseFestoons } from "./NewYearContext";
+import { FESTOON_COUNT, NewYearProvider, useNewYear, usePauseFestoons } from "./NewYearContext";
 import { RoomGate } from "@/app/room/[roomCode]/RoomGate";
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -79,7 +79,7 @@ describe("NewYearProvider festoon pausing", () => {
 
     const { rerender } = render(tree(false));
     expect(screen.getByTestId("festoon-overlay")).toBeTruthy();
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
 
     rerender(tree(true));
     expect(screen.queryByTestId("festoon-overlay")).toBeNull();
@@ -87,7 +87,7 @@ describe("NewYearProvider festoon pausing", () => {
 
     rerender(tree(false));
     expect(screen.getByTestId("festoon-overlay")).toBeTruthy();
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 
   it("reference-counts overlapping pauses and releases cleanly on unmount under StrictMode", () => {
@@ -107,7 +107,7 @@ describe("NewYearProvider festoon pausing", () => {
     expect(festoonCount()).toBe(0);
 
     rerender(tree(false, false));
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 
   it("is a safe no-op outside NewYearProvider and still reports newYearMode", () => {
@@ -136,7 +136,7 @@ describe("RoomGate festoon layer during gameplay", () => {
 
     const { rerender } = render(view(hostOnly));
     expect(screen.getByText("房間畫面")).toBeTruthy();
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
 
     // Rules briefing is already PLAYING: onboarding must be unobstructed too.
     setGateRoom(startRoomGame(base, 1000), playerId);
@@ -153,12 +153,12 @@ describe("RoomGate festoon layer during gameplay", () => {
     setGateRoom(results, playerId);
     rerender(view(hostOnly));
     expect(nav.replace).toHaveBeenCalledWith("/room/TESTA/results");
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
 
     setGateRoom(base, playerId);
     rerender(view(hostOnly));
     expect(screen.getByText("房間畫面")).toBeTruthy();
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 
   it("restores lanterns when leaving a live match unmounts the gate under a persistent root provider", () => {
@@ -180,6 +180,6 @@ describe("RoomGate festoon layer during gameplay", () => {
 
     rerender(tree(false));
     expect(screen.getByText("回到首頁")).toBeTruthy();
-    expect(festoonCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 });
