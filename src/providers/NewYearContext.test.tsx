@@ -5,7 +5,7 @@ import { StrictMode, type ReactNode } from "react";
 import type { Room } from "@/types";
 import { startRoomGame } from "@/lib/gameSession";
 import { startPlayingRoom, testRoom } from "@/test/fixtures";
-import { ChristmasProvider, useChristmas, usePauseSnowfall } from "./ChristmasContext";
+import { FESTOON_COUNT, NewYearProvider, useNewYear, usePauseFestoons } from "./NewYearContext";
 import { RoomGate } from "@/app/room/[roomCode]/RoomGate";
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -33,12 +33,12 @@ vi.mock("@/providers/RoomContext", () => ({
 }));
 
 function PauseConsumer({ paused }: { paused: boolean }) {
-  usePauseSnowfall(paused);
+  usePauseFestoons(paused);
   return null;
 }
 
-function flakeCount() {
-  return document.querySelectorAll(".christmas-snowflake").length;
+function festoonCount() {
+  return document.querySelectorAll(".newyear-festoon").length;
 }
 
 function setGateRoom(room: Room, playerId: string) {
@@ -54,11 +54,11 @@ function setGateRoom(room: Room, playerId: string) {
 
 function GateTree({ hostOnly = false }: { hostOnly?: boolean }) {
   return (
-    <ChristmasProvider>
+    <NewYearProvider>
       <RoomGate roomCode="TESTA" hostOnly={hostOnly}>
         <p>房間畫面</p>
       </RoomGate>
-    </ChristmasProvider>
+    </NewYearProvider>
   );
 }
 
@@ -69,102 +69,102 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("ChristmasProvider snowfall pausing", () => {
-  it("unmounts all animated flakes while paused and restores them when unpaused", () => {
+describe("NewYearProvider festoon pausing", () => {
+  it("unmounts every animated lantern while paused and restores them when unpaused", () => {
     const tree = (paused: boolean) => (
-      <ChristmasProvider>
+      <NewYearProvider>
         <PauseConsumer paused={paused} />
-      </ChristmasProvider>
+      </NewYearProvider>
     );
 
     const { rerender } = render(tree(false));
-    expect(screen.getByTestId("snowfall-overlay")).toBeTruthy();
-    expect(flakeCount()).toBe(24);
+    expect(screen.getByTestId("festoon-overlay")).toBeTruthy();
+    expect(festoonCount()).toBe(FESTOON_COUNT);
 
     rerender(tree(true));
-    expect(screen.queryByTestId("snowfall-overlay")).toBeNull();
-    expect(flakeCount()).toBe(0);
+    expect(screen.queryByTestId("festoon-overlay")).toBeNull();
+    expect(festoonCount()).toBe(0);
 
     rerender(tree(false));
-    expect(screen.getByTestId("snowfall-overlay")).toBeTruthy();
-    expect(flakeCount()).toBe(24);
+    expect(screen.getByTestId("festoon-overlay")).toBeTruthy();
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 
   it("reference-counts overlapping pauses and releases cleanly on unmount under StrictMode", () => {
     const tree = (first: boolean, second: boolean) => (
       <StrictMode>
-        <ChristmasProvider>
+        <NewYearProvider>
           <PauseConsumer paused={first} />
           {second && <PauseConsumer paused />}
-        </ChristmasProvider>
+        </NewYearProvider>
       </StrictMode>
     );
 
     const { rerender } = render(tree(true, true));
-    expect(flakeCount()).toBe(0);
+    expect(festoonCount()).toBe(0);
 
     rerender(tree(false, true));
-    expect(flakeCount()).toBe(0);
+    expect(festoonCount()).toBe(0);
 
     rerender(tree(false, false));
-    expect(flakeCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 
-  it("is a safe no-op outside ChristmasProvider and still reports christmasMode", () => {
+  it("is a safe no-op outside NewYearProvider and still reports newYearMode", () => {
     let mode: boolean | null = null;
     function Bare() {
-      mode = useChristmas().christmasMode;
-      usePauseSnowfall(true);
+      mode = useNewYear().newYearMode;
+      usePauseFestoons(true);
       return <p>無外層 Provider</p>;
     }
 
     render(<Bare />);
     expect(screen.getByText("無外層 Provider")).toBeTruthy();
     expect(mode).toBe(true);
-    expect(flakeCount()).toBe(0);
+    expect(festoonCount()).toBe(0);
   });
 });
 
-describe("RoomGate snowfall during gameplay", () => {
+describe("RoomGate festoon layer during gameplay", () => {
   it.each([
     { label: "host", hostOnly: true, playerId: "tv" },
     { label: "player", hostOnly: false, playerId: "p1" },
-  ])("keeps snow in the $label lobby, removes it for briefing and play, and restores it afterwards", ({ hostOnly, playerId }) => {
+  ])("keeps lanterns in the $label lobby, removes them for briefing and play, and restores them afterwards", ({ hostOnly, playerId }) => {
     const base = testRoom("drawandguess");
     setGateRoom(base, playerId);
     const view = (host: boolean) => <GateTree hostOnly={host} />;
 
     const { rerender } = render(view(hostOnly));
     expect(screen.getByText("房間畫面")).toBeTruthy();
-    expect(flakeCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
 
     // Rules briefing is already PLAYING: onboarding must be unobstructed too.
     setGateRoom(startRoomGame(base, 1000), playerId);
     rerender(view(hostOnly));
     expect(screen.getByText("房間畫面")).toBeTruthy();
-    expect(flakeCount()).toBe(0);
+    expect(festoonCount()).toBe(0);
 
     setGateRoom(startPlayingRoom(base, 1000), playerId);
     rerender(view(hostOnly));
     expect(screen.getByText("房間畫面")).toBeTruthy();
-    expect(flakeCount()).toBe(0);
+    expect(festoonCount()).toBe(0);
 
     const results: Room = { ...startPlayingRoom(base, 1000), status: "RESULTS" };
     setGateRoom(results, playerId);
     rerender(view(hostOnly));
     expect(nav.replace).toHaveBeenCalledWith("/room/TESTA/results");
-    expect(flakeCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
 
     setGateRoom(base, playerId);
     rerender(view(hostOnly));
     expect(screen.getByText("房間畫面")).toBeTruthy();
-    expect(flakeCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 
-  it("restores snowfall when leaving a live match unmounts the gate under a persistent root provider", () => {
+  it("restores lanterns when leaving a live match unmounts the gate under a persistent root provider", () => {
     setGateRoom(startPlayingRoom(testRoom("whackmoles"), 1000), "p1");
     const tree = (inRoom: boolean) => (
-      <ChristmasProvider>
+      <NewYearProvider>
         {inRoom ? (
           <RoomGate roomCode="TESTA">
             <p>遊戲中</p>
@@ -172,14 +172,14 @@ describe("RoomGate snowfall during gameplay", () => {
         ) : (
           <p>回到首頁</p>
         )}
-      </ChristmasProvider>
+      </NewYearProvider>
     );
 
     const { rerender } = render(tree(true));
-    expect(flakeCount()).toBe(0);
+    expect(festoonCount()).toBe(0);
 
     rerender(tree(false));
     expect(screen.getByText("回到首頁")).toBeTruthy();
-    expect(flakeCount()).toBe(24);
+    expect(festoonCount()).toBe(FESTOON_COUNT);
   });
 });

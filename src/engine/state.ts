@@ -5,9 +5,9 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
     arrays: ["eliminatedPlayerIds", "lastNightDeaths"],
     maps: ["roles", "wolfVotes", "seerChecks", "votes", "readyToVote"],
   },
-  christmasgift: {
-    arrays: ["boxes"],
-    maps: ["picks", "roundDeltas", "soloWins", "coalHits"],
+  redpacket: {
+    arrays: ["packets"],
+    maps: ["picks", "roundDeltas", "soloWins", "crackerHits"],
   },
   aibullshit: { arrays: ["options", "usedPromptIds"], maps: ["submissions", "votes", "doneIds"] },
   whoisundercoveragent: { arrays: ["eliminatedPlayerIds", "runoffIds"], maps: ["playerWords", "votes"] },
@@ -95,8 +95,8 @@ export function normalizeGameState(gameId: string, value: unknown): Record<strin
       };
     }
   }
-  if (gameId === "christmasgift") {
-    state.boxes = (state.boxes as unknown[]).filter((b) => b && typeof b === "object");
+  if (gameId === "redpacket") {
+    state.packets = (state.packets as unknown[]).filter((p) => p && typeof p === "object");
   }
   return state;
 }

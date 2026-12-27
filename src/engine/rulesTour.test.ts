@@ -44,10 +44,10 @@ describe("shared readiness briefing", () => {
   });
 
   it("freezes gameplay and excludes spectators, display seats, and offline readiness", () => {
-    let room = startRoomGame(testRoom("christmasgift"), NOW);
+    let room = startRoomGame(testRoom("redpacket"), NOW);
     room.players.late = { ...room.players.p1, id: "late" };
     for (const id of ["late", "tv"]) room = act(room, id, "readyRules");
-    room = act(room, "p1", "pickBox");
+    room = act(room, "p1", "pickPacket");
     expect(room.gameState.picks).toEqual({});
     expect(room.gameState.rulesReady).toEqual({});
     room.players.p4.isConnected = false;
@@ -58,7 +58,7 @@ describe("shared readiness briefing", () => {
   });
 
   it("starts after the only unready player disconnects, but not with zero connected players", () => {
-    let room = startRoomGame(testRoom("christmasgift"), NOW);
+    let room = startRoomGame(testRoom("redpacket"), NOW);
     for (const id of ["p1", "p2", "p3"]) room = act(room, id, "readyRules");
     room.players.p4.isConnected = false;
     expect(advanceRoomGame(room, NOW + 1000).gameState.phase).toBe("picking");
@@ -67,7 +67,7 @@ describe("shared readiness briefing", () => {
   });
 
   it("only the current connected host can start early, including a recovered phone host", () => {
-    let room = startRoomGame(testRoom("christmasgift"), NOW);
+    let room = startRoomGame(testRoom("redpacket"), NOW);
     expect(act(room, "tv", "skipRules").gameState.phase).toBe("picking");
     room.players.tv.isConnected = false;
     expect(act(room, "tv", "skipRules").gameState.phase).toBe("rules");

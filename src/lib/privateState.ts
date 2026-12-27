@@ -52,7 +52,7 @@ const QUIZ_SECRET_GAMES = new Set([
   "brainteaser",
   "song3seconds",
   "aibullshit",
-  "christmasgift",
+  "redpacket",
   "geoguessr",
   "estimation",
   "partyquiz",
@@ -222,13 +222,13 @@ export function splitSecrets(gameId: string, fullState: Record<string, unknown>)
       }
     }
 
-    if (gameId === "christmasgift") {
-      const boxes = fullState.boxes;
-      if (Array.isArray(boxes)) {
-        hostSecrets.boxes = boxes;
-        publicState.boxes = boxes.map((box) => {
-          const b = (box ?? {}) as Record<string, unknown>;
-          return { id: b.id, title: b.title, icon: b.icon, color: b.color };
+    if (gameId === "redpacket") {
+      const packets = fullState.packets;
+      if (Array.isArray(packets)) {
+        hostSecrets.packets = packets;
+        publicState.packets = packets.map((packet) => {
+          const p = (packet ?? {}) as Record<string, unknown>;
+          return { id: p.id, title: p.title, icon: p.icon, color: p.color };
         });
       }
     }

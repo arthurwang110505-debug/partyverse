@@ -1,19 +1,19 @@
 import type { Achievement, GameEngine, GameSummary, Room } from "@/types";
 
-export const CHRISTMAS_GAME_ID = "christmasgift";
+export const REDPACKET_GAME_ID = "redpacket";
 
-export type GiftKind = "gold" | "gift" | "cookie" | "bell" | "coal";
+export type PacketKind = "gold" | "lucky" | "cake" | "orange" | "cracker";
 
-export interface GiftBox {
+export interface RedPacket {
   id: string;
   title: string;
   icon: string;
   color: string;
-  kind: GiftKind;
+  kind: PacketKind;
   points: number;
 }
 
-export type RoundTwistId = "normal" | "double_gold" | "santa_bonus" | "coal_shield";
+export type RoundTwistId = "normal" | "double_gold" | "wealth_bonus" | "cracker_shield";
 
 export interface RoundTwist {
   id: RoundTwistId;
@@ -22,58 +22,58 @@ export interface RoundTwist {
   icon: string;
 }
 
-export interface ChristmasGiftState {
+export interface RedPacketState {
   phase: "picking" | "reveal" | "result";
   currentRound: number;
   totalRounds: number;
   timeLeft: number;
   twist: RoundTwist;
-  boxes: GiftBox[];
+  packets: RedPacket[];
   picks: Record<string, string>;
   roundDeltas: Record<string, number>;
   soloWins: Record<string, number>;
-  coalHits: Record<string, number>;
+  crackerHits: Record<string, number>;
   currentScores: Record<string, number>;
   winnerId: string | null;
 }
 
-export interface PickBoxAction {
-  type: "pickBox";
-  boxId: string;
+export interface PickPacketAction {
+  type: "pickPacket";
+  packetId: string;
 }
 
-const BOX_WRAPPERS = [
-  { id: "box_red", title: "紅絲帶禮盒", icon: "🎁", color: "#ef4444" },
-  { id: "box_green", title: "松綠閃耀盒", icon: "🎄", color: "#10b981" },
-  { id: "box_gold", title: "金星派對盒", icon: "🌟", color: "#facc15" },
-  { id: "box_snow", title: "雪花冰晶盒", icon: "❄️", color: "#38bdf8" },
-  { id: "box_sock", title: "神秘聖誕襪", icon: "🧦", color: "#f97316" },
+const PACKET_DESIGNS = [
+  { id: "packet_red", title: "大紅燙金包", icon: "🧧", color: "#ef4444" },
+  { id: "packet_gold", title: "招財進寶包", icon: "🪙", color: "#facc15" },
+  { id: "packet_lantern", title: "花燈迎福包", icon: "🏮", color: "#f97316" },
+  { id: "packet_blossom", title: "花開富貴包", icon: "🌸", color: "#ec4899" },
+  { id: "packet_fish", title: "年年有餘包", icon: "🐟", color: "#06b6d4" },
 ];
 
 const TWISTS: RoundTwist[] = [
   {
     id: "normal",
-    icon: "🎅",
-    title: "經典拆禮",
-    description: "獨自挑中禮物全額獨吞；多人撞盒平分分數，煤炭則全員扣分！",
+    icon: "🧧",
+    title: "經典抽紅包",
+    description: "獨自抽中紅包全額獨吞；多人撞包平分分數，抽到鞭炮的人扣分！",
   },
   {
     id: "double_gold",
     icon: "✨",
-    title: "聖誕奇蹟 ×2",
-    description: "本回合的最大黃金禮物分數直接翻倍！小心大家全都衝這盒！",
+    title: "財神加持 ×2",
+    description: "本回合的最大金元寶分數直接翻倍！小心大家全都衝這包！",
   },
   {
-    id: "santa_bonus",
-    icon: "🧧",
-    title: "聖誕老人紅包",
-    description: "只要你是該正分禮盒的唯一挑選者，額外獲得 +10 分獨佔紅包！",
+    id: "wealth_bonus",
+    icon: "🪙",
+    title: "財神爺加碼",
+    description: "只要你是該正分紅包的唯一挑選者，額外獲得 +10 分財神加碼金！",
   },
   {
-    id: "coal_shield",
-    icon: "🛡️",
-    title: "平安夜庇佑",
-    description: "本回合煤炭扣分減半；若全場無人踩中煤炭，全員 +5 分！",
+    id: "cracker_shield",
+    icon: "🧨",
+    title: "爆竹護體",
+    description: "本回合鞭炮扣分減半；若全場無人抽中鞭炮，全員 +5 分好彩頭！",
   },
 ];
 
@@ -86,25 +86,25 @@ function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   return copy;
 }
 
-function buildRound(round: number, rand: () => number = Math.random): { twist: RoundTwist; boxes: GiftBox[] } {
+function buildRound(round: number, rand: () => number = Math.random): { twist: RoundTwist; packets: RedPacket[] } {
   const twist = round === 1 ? TWISTS[0] : TWISTS[Math.floor(rand() * TWISTS.length)] ?? TWISTS[0];
-  const rewards: Array<{ kind: GiftKind; points: number }> = shuffle(
+  const rewards: Array<{ kind: PacketKind; points: number }> = shuffle(
     [
       { kind: "gold", points: twist.id === "double_gold" ? 60 : 30 },
-      { kind: "gift", points: 20 },
-      { kind: "cookie", points: 15 },
-      { kind: "bell", points: 10 },
-      { kind: "coal", points: twist.id === "coal_shield" ? -5 : -15 },
+      { kind: "lucky", points: 20 },
+      { kind: "cake", points: 15 },
+      { kind: "orange", points: 10 },
+      { kind: "cracker", points: twist.id === "cracker_shield" ? -5 : -15 },
     ],
     rand,
   );
-  const wrappers = shuffle(BOX_WRAPPERS, rand);
-  const boxes: GiftBox[] = wrappers.map((w, idx) => ({
-    ...w,
+  const designs = shuffle(PACKET_DESIGNS, rand);
+  const packets: RedPacket[] = designs.map((design, idx) => ({
+    ...design,
     kind: rewards[idx].kind,
     points: rewards[idx].points,
   }));
-  return { twist, boxes };
+  return { twist, packets };
 }
 
 function initialScores(players: Room["players"]): Record<string, number> {
@@ -113,38 +113,38 @@ function initialScores(players: Room["players"]): Record<string, number> {
   return scores;
 }
 
-function pickDuration(room: Room<ChristmasGiftState>): number {
+function pickDuration(room: Room<RedPacketState>): number {
   return Math.max(8, Math.min(30, room.settings?.timer ?? 12));
 }
 
-function resolveRound(state: ChristmasGiftState, room: Room<ChristmasGiftState>): ChristmasGiftState {
+function resolveRound(state: RedPacketState, room: Room<RedPacketState>): RedPacketState {
   const scores = { ...state.currentScores };
   const soloWins = { ...state.soloWins };
-  const coalHits = { ...state.coalHits };
+  const crackerHits = { ...state.crackerHits };
   const roundDeltas: Record<string, number> = {};
   for (const id of Object.keys(room.players)) roundDeltas[id] = 0;
 
-  const boxPickers: Record<string, string[]> = {};
-  for (const box of state.boxes) boxPickers[box.id] = [];
-  for (const [playerId, boxId] of Object.entries(state.picks)) {
-    if (boxPickers[boxId]) boxPickers[boxId].push(playerId);
+  const packetPickers: Record<string, string[]> = {};
+  for (const packet of state.packets) packetPickers[packet.id] = [];
+  for (const [playerId, packetId] of Object.entries(state.picks)) {
+    if (packetPickers[packetId]) packetPickers[packetId].push(playerId);
   }
 
-  let anyoneHitCoal = false;
+  let anyoneHitCracker = false;
 
-  for (const box of state.boxes) {
-    const pickers = boxPickers[box.id] ?? [];
+  for (const packet of state.packets) {
+    const pickers = packetPickers[packet.id] ?? [];
     if (pickers.length === 0) continue;
 
-    if (box.kind === "coal") {
-      anyoneHitCoal = true;
+    if (packet.kind === "cracker") {
+      anyoneHitCracker = true;
       for (const id of pickers) {
-        roundDeltas[id] = (roundDeltas[id] ?? 0) + box.points;
-        coalHits[id] = (coalHits[id] ?? 0) + 1;
+        roundDeltas[id] = (roundDeltas[id] ?? 0) + packet.points;
+        crackerHits[id] = (crackerHits[id] ?? 0) + 1;
       }
     } else {
-      const share = Math.max(1, Math.round(box.points / pickers.length));
-      const soloBonus = pickers.length === 1 && state.twist.id === "santa_bonus" ? 10 : 0;
+      const share = Math.max(1, Math.round(packet.points / pickers.length));
+      const soloBonus = pickers.length === 1 && state.twist.id === "wealth_bonus" ? 10 : 0;
       for (const id of pickers) {
         roundDeltas[id] = (roundDeltas[id] ?? 0) + share + soloBonus;
         if (pickers.length === 1) {
@@ -154,7 +154,7 @@ function resolveRound(state: ChristmasGiftState, room: Room<ChristmasGiftState>)
     }
   }
 
-  if (state.twist.id === "coal_shield" && !anyoneHitCoal) {
+  if (state.twist.id === "cracker_shield" && !anyoneHitCracker) {
     for (const id of Object.keys(room.players)) {
       roundDeltas[id] = (roundDeltas[id] ?? 0) + 5;
     }
@@ -170,26 +170,26 @@ function resolveRound(state: ChristmasGiftState, room: Room<ChristmasGiftState>)
     timeLeft: 7,
     roundDeltas,
     soloWins,
-    coalHits,
+    crackerHits,
     currentScores: scores,
   };
 }
 
-export const ChristmasGiftEngine: GameEngine<ChristmasGiftState> = {
+export const RedPacketEngine: GameEngine<RedPacketState> = {
   createGame(room) {
     const totalRounds = Math.max(1, Math.min(8, room.settings?.rounds ?? 4));
-    const { twist, boxes } = buildRound(1);
+    const { twist, packets } = buildRound(1);
     return {
       phase: "picking",
       currentRound: 1,
       totalRounds,
       timeLeft: pickDuration(room),
       twist,
-      boxes,
+      packets,
       picks: {},
       roundDeltas: {},
       soloWins: initialScores(room.players),
-      coalHits: initialScores(room.players),
+      crackerHits: initialScores(room.players),
       currentScores: initialScores(room.players),
       winnerId: null,
     };
@@ -202,12 +202,12 @@ export const ChristmasGiftEngine: GameEngine<ChristmasGiftState> = {
   handlePlayerAction(room, playerId, action) {
     const state = room.gameState;
     if (!state || state.phase !== "picking") return state;
-    const act = action as PickBoxAction;
-    if (act?.type !== "pickBox" || typeof act.boxId !== "string") return state;
-    if (!state.boxes.some((b) => b.id === act.boxId)) return state;
+    const act = action as PickPacketAction;
+    if (act?.type !== "pickPacket" || typeof act.packetId !== "string") return state;
+    if (!state.packets.some((p) => p.id === act.packetId)) return state;
 
-    const picks = { ...state.picks, [playerId]: act.boxId };
-    const nextState: ChristmasGiftState = { ...state, picks };
+    const picks = { ...state.picks, [playerId]: act.packetId };
+    const nextState: RedPacketState = { ...state, picks };
     const connected = Object.keys(room.players).filter((id) => room.players[id]?.isConnected !== false);
     if (connected.length > 0 && connected.every((id) => Boolean(picks[id]))) {
       return resolveRound(nextState, room);
@@ -237,14 +237,14 @@ export const ChristmasGiftEngine: GameEngine<ChristmasGiftState> = {
         };
       }
       const nextRound = state.currentRound + 1;
-      const { twist, boxes } = buildRound(nextRound);
+      const { twist, packets } = buildRound(nextRound);
       return {
         ...state,
         phase: "picking",
         currentRound: nextRound,
         timeLeft: pickDuration(room),
         twist,
-        boxes,
+        packets,
         picks: {},
         roundDeltas: {},
       };
@@ -266,31 +266,31 @@ export const ChristmasGiftEngine: GameEngine<ChristmasGiftState> = {
     const achievements: Achievement[] = [];
     if (winnerId) {
       achievements.push({
-        id: "santa_mvp",
-        name: "聖誕星之子",
-        icon: "🌟",
-        description: "累積最多聖誕禮物分數，榮登派對焦點",
+        id: "newyear_lucky_star",
+        name: "新春財神",
+        icon: "🧧",
+        description: "累積最多過年紅包分數，榮登新春派對焦點",
         playerId: winnerId,
       });
     }
     const topSolo = Object.entries(state?.soloWins ?? {}).sort((a, b) => b[1] - a[1])[0];
     if (topSolo && topSolo[1] > 0) {
       achievements.push({
-        id: "solo_unboxer",
-        name: "獨吞王",
-        icon: "🎁",
-        description: `成功獨佔禮物 ${topSolo[1]} 次，精準避開撞盒`,
+        id: "packet_hog",
+        name: "紅包獨吞王",
+        icon: "🪙",
+        description: `成功獨佔紅包 ${topSolo[1]} 次，精準避開撞包`,
         playerId: topSolo[0],
       });
     }
-    const topCoal = Object.entries(state?.coalHits ?? {}).sort((a, b) => b[1] - a[1])[0];
-    if (topCoal && topCoal[1] > 0) {
+    const topCracker = Object.entries(state?.crackerHits ?? {}).sort((a, b) => b[1] - a[1])[0];
+    if (topCracker && topCracker[1] > 0) {
       achievements.push({
-        id: "coal_magnet",
-        name: "煤炭收集家",
-        icon: "🧦",
-        description: `踩中煤炭 ${topCoal[1]} 次，聖誕老人記住你了`,
-        playerId: topCoal[0],
+        id: "cracker_magnet",
+        name: "鞭炮吸引器",
+        icon: "🧨",
+        description: `抽中鞭炮 ${topCracker[1]} 次，衰運退散、明年再來！`,
+        playerId: topCracker[0],
       });
     }
 

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useRoom } from "@/providers/RoomContext";
-import { usePauseSnowfall } from "@/providers/ChristmasContext";
+import { usePauseFestoons } from "@/providers/NewYearContext";
 import { useToast } from "@/providers/ToastProvider";
 import { decideRoomEntry } from "@/lib/roomEntry";
 import { LinkButton } from "@/components/ui/Button";
@@ -48,9 +48,9 @@ export function RoomGate({
   const playing = decision === "ready" && room?.status === "PLAYING";
   const finished = decision === "ready" && room?.status === "RESULTS";
 
-  // Falling snow covers prompts/canvases and keeps 24 compositing layers animating
+  // Falling lanterns cover prompts/canvases and keep 24 compositing layers animating
   // over live input. Lobby and results keep the festive layer; matches do not.
-  usePauseSnowfall(playing);
+  usePauseFestoons(playing);
 
   // Not signed into this room at all → send them to the join form.
   useEffect(() => {

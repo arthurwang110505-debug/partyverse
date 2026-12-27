@@ -74,13 +74,13 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
     maxRounds: 1,
     hasDifficulty: true,
   },
-  christmasgift: {
-    timerLabel: "挑選禮盒秒數",
-    timerHint: "全員選完禮盒會立刻進入拆禮揭曉。",
+  redpacket: {
+    timerLabel: "挑選紅包秒數",
+    timerHint: "全員選完紅包會立刻開獎揭曉。",
     timerMin: 8,
     timerMax: 30,
     defaultTimer: 12,
-    roundsLabel: "拆禮回合數",
+    roundsLabel: "抽紅包回合數",
     defaultRounds: 4,
     maxRounds: 8,
   },

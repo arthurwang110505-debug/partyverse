@@ -420,36 +420,36 @@
   min-width: 0;
 }
 
-/* Christmas Special Offer Theme (2026-11-16) */
-@keyframes snow-fall {
+/* Lunar New Year Special Theme (2026-12-26) */
+@keyframes festoon-drift {
   0% {
-    transform: translate3d(0, -5vh, 0) rotate(0deg);
+    transform: translate3d(0, -8vh, 0) rotate(-8deg);
   }
   50% {
-    transform: translate3d(14px, 50vh, 0) rotate(180deg);
+    transform: translate3d(var(--festoon-drift, 16px), 52vh, 0) rotate(6deg);
   }
   100% {
-    transform: translate3d(-10px, 108vh, 0) rotate(360deg);
+    transform: translate3d(calc(var(--festoon-drift, 16px) * -1), 110vh, 0) rotate(-6deg);
   }
 }
 
-.christmas-snowflake {
-  animation-name: snow-fall;
+.newyear-festoon {
+  animation-name: festoon-drift;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   will-change: transform;
 }
 
-.christmas-mode .landing-ambient {
+.newyear-mode .landing-ambient {
   background:
-    radial-gradient(ellipse at 0% 15%, rgba(239, 68, 68, 0.18), transparent 55%),
-    radial-gradient(ellipse at 100% 35%, rgba(16, 185, 129, 0.18), transparent 55%),
-    radial-gradient(ellipse at 50% 0%, rgba(250, 204, 21, 0.14), transparent 60%);
+    radial-gradient(ellipse at 0% 15%, rgba(239, 68, 68, 0.2), transparent 55%),
+    radial-gradient(ellipse at 100% 35%, rgba(250, 204, 21, 0.16), transparent 55%),
+    radial-gradient(ellipse at 50% 0%, rgba(249, 115, 22, 0.16), transparent 60%);
 }
 
-.christmas-mode .nav-surface {
-  border-color: rgba(16, 185, 129, 0.28);
+.newyear-mode .nav-surface {
+  border-color: rgba(250, 204, 21, 0.28);
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.3),
-    0 0 18px rgba(239, 68, 68, 0.12);
+    0 0 18px rgba(239, 68, 68, 0.16);
 }

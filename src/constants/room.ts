@@ -17,12 +17,12 @@ export const AVATARS = [
   "🦈",
   "🐯",
   "🦉",
-  "🎅",
-  "🤶",
-  "🦌",
-  "⛄",
-  "🎄",
-  "🎁",
+  "🧧",
+  "🏮",
+  "🪙",
+  "🍊",
+  "🧨",
+  "🎆",
 ];
 
 export const SESSION_KEY = "partyverse_session";
