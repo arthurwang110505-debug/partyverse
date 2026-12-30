@@ -49,7 +49,7 @@ describe("privateState split / view", () => {
   });
 
   it("games without secrets publish their state untouched", () => {
-    const room = testRoom("followme", 4);
+    const room = testRoom("simonsays", 4);
     const full = {
       phase: "command",
       command: 2,
@@ -61,7 +61,7 @@ describe("privateState split / view", () => {
     room.gameState = full;
     const view = viewGameState(room, "p1");
     expect(view).toEqual({ ...full, displayCode: "••••" });
-    expect(splitSecrets("followme", full).hostSecrets).toEqual({});
+    expect(splitSecrets("simonsays", full).hostSecrets).toEqual({});
   });
 
   it("hydrates host state for the engine clock", () => {

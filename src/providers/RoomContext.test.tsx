@@ -176,7 +176,7 @@ function flashPlan() {
     mode: "flash" as const,
     budgetMinutes: 3,
     entries: [
-      { gameId: "followme", minutes: 1, settings: normalizeSettings("followme", { timer: 2, rounds: 10 }) },
+      { gameId: "whackmoles", minutes: 1, settings: normalizeSettings("whackmoles", { timer: 2, rounds: 10 }) },
       { gameId: "brainteaser", minutes: 2, settings: normalizeSettings("brainteaser", { timer: 10, rounds: 4 }) },
     ],
     played: [],
@@ -319,13 +319,13 @@ describe("creating a room after closing one", () => {
     render(<CreateTree />);
     let code = "";
     await act(async () => {
-      code = await api!.createRoom("followme", "客廳電視", plan.entries[0].settings, plan);
+      code = await api!.createRoom("whackmoles", "客廳電視", plan.entries[0].settings, plan);
     });
 
     // The room carries the whole drawn session, not just its first game.
     const stored = fake.read(`rooms/${code}`) as { gameId: string; sessionPlan: { entries: { gameId: string }[] } };
-    expect(stored.gameId).toBe("followme");
-    expect(stored.sessionPlan.entries.map((entry) => entry.gameId)).toEqual(["followme", "brainteaser"]);
+    expect(stored.gameId).toBe("whackmoles");
+    expect(stored.sessionPlan.entries.map((entry) => entry.gameId)).toEqual(["whackmoles", "brainteaser"]);
 
     await flush("rooms");
     expect(api!.room?.sessionPlan?.mode).toBe("flash");
@@ -348,7 +348,7 @@ describe("creating a room after closing one", () => {
     expect(rolled.status).toBe("LOBBY");
     // The entry's suggested settings came with it, ready for the host to tweak.
     expect(rolled.settings.timer).toBe(10);
-    expect(rolled.sessionPlan.played).toEqual(["followme"]);
+    expect(rolled.sessionPlan.played).toEqual(["whackmoles"]);
     expect(rolled.sessionPlan.entries.map((entry) => entry.gameId)).toEqual(["brainteaser"]);
 
     // A reloaded TV (new provider) reads the rolled room — and its session — back.
@@ -357,7 +357,7 @@ describe("creating a room after closing one", () => {
     await flush("system");
     await flush("rooms");
     expect(api!.room?.gameId).toBe("brainteaser");
-    expect(api!.room?.sessionPlan?.played).toEqual(["followme"]);
+    expect(api!.room?.sessionPlan?.played).toEqual(["whackmoles"]);
 
     // Last game ends: the session closes instead of switching anywhere.
     await publishRoom(code, { status: "RESULTS" });
@@ -385,7 +385,7 @@ describe("creating a room after closing one", () => {
       await api!.startSession(flashPlan());
     });
     const started = fake.read(`rooms/${code}`) as { gameId: string; sessionPlan: { entries: unknown[] } };
-    expect(started.gameId).toBe("followme");
+    expect(started.gameId).toBe("whackmoles");
     expect(started.sessionPlan.entries).toHaveLength(2);
 
     // Picking a different game by hand means leaving the random session behind.

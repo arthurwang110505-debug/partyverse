@@ -146,6 +146,15 @@ describe("PartyQuizEngine", () => {
     expect(room.gameState.quizDeck?.title).toBe("我的題庫");
   });
 
+  it("plays only the 2026 year-review bank when it is selected", () => {
+    const room = quizRoom(2, { quizBank: "yearreview", rounds: 5 });
+    const state = room.gameState;
+    expect(state.category).toBe("2026 年度回顧");
+    expect(state.questionOrder).toHaveLength(5);
+    expect(state.questionOrder.every((id) => id.startsWith("yearreview-"))).toBe(true);
+    expect(state.prompt).toBeTruthy();
+  });
+
   it("refuses to start a custom-bank room whose deck is missing", () => {
     const room = testRoom("partyquiz", 2) as unknown as Room<QuizGameState>;
     room.settings = normalizeSettings("partyquiz", { quizBank: "custom" });

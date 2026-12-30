@@ -66,8 +66,8 @@ describe("content banks", () => {
     }
   });
 
-  it("party quiz bank: 300 unique, playable questions across eight topics", () => {
-    expect(QUIZ_QUESTIONS).toHaveLength(300);
+  it("party quiz bank: 330 unique, playable questions across nine topics", () => {
+    expect(QUIZ_QUESTIONS).toHaveLength(330);
     assertUniqueIds(
       QUIZ_QUESTIONS.map((q) => q.id),
       "QUIZ_QUESTIONS",
@@ -103,6 +103,7 @@ describe("content banks", () => {
       internet: 30,
       general: 30,
       trick: 20,
+      yearreview: 30,
     });
 
     // Every built-in question must survive the same strict validation a
@@ -115,8 +116,10 @@ describe("content banks", () => {
       expect(() => parseQuizDeck({ title: `內建題庫 ${i}`, questions: chunk }, false), `chunk ${i}`).not.toThrow();
     }
 
-    expect(quizPool("mix")).toHaveLength(300);
-    expect(quizPool("hard")).toHaveLength(60);
+    expect(quizPool("mix")).toHaveLength(330);
+    expect(quizPool("hard")).toHaveLength(66);
+    expect(quizPool("yearreview")).toHaveLength(30);
+    expect(quizPool("yearreview").every((q) => q.topic === "yearreview")).toBe(true);
     for (const bank of BUILTIN_BANKS) expect(quizPool(bank).length, bank).toBeGreaterThan(0);
   });
 

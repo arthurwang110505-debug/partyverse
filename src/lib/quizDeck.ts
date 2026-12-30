@@ -2,6 +2,7 @@
 export const QUIZ_BANKS = {
   mix: { name: "派對大亂鬥", icon: "🎉" },
   hard: { name: "地獄難度", icon: "🔥" },
+  yearreview: { name: "2026 年度回顧", icon: "🗓️" },
   taiwan: { name: "台灣人必懂", icon: "🇹🇼" },
   food: { name: "美食吃貨王", icon: "🍔" },
   entertainment: { name: "影視娛樂", icon: "🎬" },

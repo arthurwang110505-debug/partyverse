@@ -196,7 +196,7 @@ describe("session progress", () => {
 });
 
 describe("room session transitions", () => {
-  const plan = toSessionPlan(buildPlaylist({ mode: "marathon", gameIds: ["followme", "whackmoles", "musicalchairs"] }), 500);
+  const plan = toSessionPlan(buildPlaylist({ mode: "marathon", gameIds: ["simonsays", "whackmoles", "musicalchairs"] }), 500);
   const battlePlan = toSessionPlan(buildPlaylist({ mode: "battle", playerCount: 4, random: () => 0.31 }), 600);
 
   it("loads the first entry with its suggested settings", () => {

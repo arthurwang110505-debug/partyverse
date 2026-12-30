@@ -20,7 +20,6 @@ import { isHiddenTimerPhase } from "@/components/game/HostShell";
 import { getGameEngine, playableGameIds } from "./index";
 import { MAX_TAP_LAG_MS, tapTime } from "./clock";
 import { FIRST_CORRECT_BONUS, type BrainGameState } from "./brainTeaser";
-import type { FollowGameState } from "./followMe";
 import type { SongGameState } from "./song3Seconds";
 import { SIT_PHASE_SECONDS, SIT_SECONDS, seatingOrder, visibleSitSeconds, type ChairsGameState } from "./musicalChairs";
 import { LATE_FORGIVE_MS, MISS_STUN_MS, generateSpawns, type MoleSpawn, type MolesGameState } from "./whackMoles";
@@ -325,25 +324,6 @@ describe("brainteaser: speed points and first-correct bonus follow the tap", () 
     // First attempt lands at +1.6s; a contended retry lands at +3.2s.
     expect(score(now + 1_600)).toBe(score(now + 3_200));
     expect(score(now + 1_600)).toBeGreaterThan(10);
-  });
-});
-
-describe("followme: the crown and speed points follow the tap", () => {
-  it("the earliest correct tap takes fastestId even when it arrives second", () => {
-    vi.useFakeTimers();
-    at(T0);
-    const engine = getGameEngine("followme")!;
-    const room = playing<FollowGameState>("followme", 3);
-    room.gameState = { ...room.gameState, commandStartedAt: T0 };
-    const command = room.gameState.command;
-
-    at(T0 + 1_500);
-    room.gameState = engine.handlePlayerAction(room, "p1", { type: "act", choice: command, at: T0 + 1_200 });
-    expect(room.gameState.fastestId).toBe("p1");
-    at(T0 + 1_700);
-    room.gameState = engine.handlePlayerAction(room, "p2", { type: "act", choice: command, at: T0 + 600 });
-    expect(room.gameState.fastestId).toBe("p2");
-    expect(room.gameState.roundPoints.p2).toBeGreaterThan(room.gameState.roundPoints.p1);
   });
 });
 

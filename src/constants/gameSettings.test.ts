@@ -6,6 +6,7 @@ describe("partyquiz settings", () => {
   it("keeps the question bank on 派對搶答王 and drops it elsewhere", () => {
     const quiz = normalizeSettings("partyquiz", { quizBank: "hard" });
     expect(quiz.quizBank).toBe("hard");
+    expect(normalizeSettings("partyquiz", { quizBank: "yearreview" }).quizBank).toBe("yearreview");
 
     // Unknown / missing values fall back to the default mixed bank.
     expect(normalizeSettings("partyquiz").quizBank).toBe("mix");

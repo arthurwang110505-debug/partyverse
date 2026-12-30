@@ -16,7 +16,6 @@ import { MOLES_GAME_ID } from "./whackMoles";
 import { SIMON_GAME_ID } from "./simonSays";
 import { CHAIN_GAME_ID } from "./wordChain";
 import { BRAIN_GAME_ID } from "./brainTeaser";
-import { FOLLOW_GAME_ID } from "./followMe";
 import { GEO_GAME_ID } from "./geoGuessr";
 import { ESTIMATION_GAME_ID } from "./estimation";
 import { PARTY_QUIZ_GAME_ID } from "./partyQuiz";
@@ -44,9 +43,9 @@ function createMockRoom(gameId: string): Room<any> {
   };
 }
 
-describe("All 20 Games Engine Registry", () => {
-  it("registers all 20 games as playable", () => {
-    expect(playableGameIds()).toHaveLength(20);
+describe("All 19 Games Engine Registry", () => {
+  it("registers all 19 games as playable", () => {
+    expect(playableGameIds()).toHaveLength(19);
     const ids = [
       "bombcountdown",
       WEREWOLF_GAME_ID,
@@ -64,7 +63,6 @@ describe("All 20 Games Engine Registry", () => {
       SIMON_GAME_ID,
       CHAIN_GAME_ID,
       BRAIN_GAME_ID,
-      FOLLOW_GAME_ID,
       GEO_GAME_ID,
       ESTIMATION_GAME_ID,
       PARTY_QUIZ_GAME_ID,

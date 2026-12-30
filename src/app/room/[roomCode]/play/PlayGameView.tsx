@@ -22,7 +22,6 @@ import PlayWhackMoles from "./views/PlayWhackMoles";
 import PlaySimonSays from "./views/PlaySimonSays";
 import PlayWordChain from "./views/PlayWordChain";
 import PlayBrainTeaser from "./views/PlayBrainTeaser";
-import PlayFollowMe from "./views/PlayFollowMe";
 import PlayGeoGuessr from "./views/PlayGeoGuessr";
 import PlayEstimation from "./views/PlayEstimation";
 import PlayPartyQuiz from "./views/PlayPartyQuiz";
@@ -46,7 +45,6 @@ const VIEWS: Record<string, ComponentType> = {
   simonsays: PlaySimonSays,
   wordchain: PlayWordChain,
   brainteaser: PlayBrainTeaser,
-  followme: PlayFollowMe,
   geoguessr: PlayGeoGuessr,
   estimation: PlayEstimation,
   partyquiz: PlayPartyQuiz,

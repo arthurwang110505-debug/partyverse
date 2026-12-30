@@ -23,7 +23,6 @@ import HostWhackMoles from "./views/HostWhackMoles";
 import HostSimonSays from "./views/HostSimonSays";
 import HostWordChain from "./views/HostWordChain";
 import HostBrainTeaser from "./views/HostBrainTeaser";
-import HostFollowMe from "./views/HostFollowMe";
 import HostGeoGuessr from "./views/HostGeoGuessr";
 import HostEstimation from "./views/HostEstimation";
 import HostPartyQuiz from "./views/HostPartyQuiz";
@@ -47,7 +46,6 @@ const VIEWS: Record<string, ComponentType> = {
   simonsays: HostSimonSays,
   wordchain: HostWordChain,
   brainteaser: HostBrainTeaser,
-  followme: HostFollowMe,
   geoguessr: HostGeoGuessr,
   estimation: HostEstimation,
   partyquiz: HostPartyQuiz,
