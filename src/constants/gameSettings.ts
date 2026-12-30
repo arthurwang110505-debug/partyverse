@@ -159,16 +159,6 @@ const PROFILES: Record<string, Partial<GameSettingsProfile>> = {
     defaultRounds: 8,
     maxRounds: 20,
   },
-  followme: {
-    timerLabel: "每題反應秒數",
-    timerHint: "每個指令做動作的時間，後面指令會自動越出越快（最少 3 秒）。",
-    timerMin: 3,
-    timerMax: 8,
-    defaultTimer: 5,
-    roundsLabel: "指令數",
-    defaultRounds: 24,
-    maxRounds: 40,
-  },
   geoguessr: {
     timerLabel: "每題作答秒數",
     timerHint: "每個人在自己手機上逛街景，全員送出後會提早揭曉。想多走幾步就開長一點。",

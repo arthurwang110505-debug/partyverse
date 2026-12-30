@@ -245,6 +245,7 @@ export function splitSecrets(gameId: string, fullState: Record<string, unknown>)
         }
       }
     }
+
   }
 
   return { publicState, hostSecrets, playerSecrets };

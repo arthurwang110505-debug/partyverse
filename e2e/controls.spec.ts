@@ -78,60 +78,6 @@ test("大亂鬥: the joystick fallback steers smoothly and the phone shows a min
   expect(Object.keys(stored)).not.toContain("tv");
 });
 
-test("跟著做: the phone hides the command, shuffles fallback buttons, and traps punish moving", async ({
-  page: phone,
-  context,
-}) => {
-  let room = startPlayingRoom(testRoom("followme"), Date.now());
-  room = advanceRoomGame(room, Date.now() + 1000);
-  Object.assign(room.gameState, { phase: "command", simonSays: true, command: 2, timeLeft: 8, commandDuration: 8 });
-  await seed(phone, room, "p1");
-  await phone.goto(`/room/${room.id}/play`);
-  const tv = await context.newPage();
-  await seed(tv, room, "tv");
-  await tv.goto(`/room/${room.id}/host`);
-
-  await expect(tv.getByText("老師說：", { exact: true })).toBeVisible();
-  await expect(phone.getByText("看大螢幕！")).toBeVisible();
-  await expect(phone.getByText("老師說：", { exact: true })).toHaveCount(0);
-  await expect(phone.getByRole("button", { name: "開啟動作感應和麥克風" })).toBeVisible();
-  await phone.getByRole("button", { name: "這支手機沒辦法，改用按鈕" }).click();
-  const labels = ["搖一搖", "翻面", "轉一圈", "大喊派對！"];
-  for (const name of labels) await expect(phone.getByRole("button", { name, exact: true })).toBeVisible();
-  await phone.getByRole("button", { name: "轉一圈", exact: true }).dispatchEvent("pointerdown");
-  await expect.poll(async () => ((await readRoom(tv, room.id)).gameState.answers as Record<string, number>).p1).toBe(2);
-  await expect
-    .poll(async () => ((await readRoom(tv, room.id)).gameState.roundPoints as Record<string, number>).p1)
-    .toBeGreaterThan(9);
-});
-
-test("跟著做: on a trap the TV drops 老師說 and moving costs points", async ({ page: phone, context }) => {
-  let room = startPlayingRoom(testRoom("followme"), Date.now());
-  room = advanceRoomGame(room, Date.now() + 1000);
-  Object.assign(room.gameState, {
-    phase: "command",
-    currentRound: 5,
-    simonSays: false,
-    command: 0,
-    timeLeft: 8,
-    commandDuration: 8,
-    currentScores: { p1: 40, p2: 0, p3: 0, p4: 0 },
-  });
-  await seed(phone, room, "p1");
-  await phone.addInitScript(() => sessionStorage.setItem("partyverse_followme_mode", "buttons"));
-  await phone.goto(`/room/${room.id}/play`);
-  const tv = await context.newPage();
-  await seed(tv, room, "tv");
-  await tv.goto(`/room/${room.id}/host`);
-  await expect(tv.getByText("有「老師說」才做，沒說就別動！")).toBeVisible();
-  await expect(tv.getByText("老師說：", { exact: true })).toHaveCount(0);
-  await phone.getByRole("button", { name: "搖一搖", exact: true }).dispatchEvent("pointerdown");
-  await expect
-    .poll(async () => ((await readRoom(tv, room.id)).gameState.roundPoints as Record<string, number>).p1)
-    .toBe(-10);
-  await expect(phone.getByText(/-10 分/)).toBeVisible();
-});
-
 test("你畫我猜: the drawer can erase, and the canvas sits right under the word", async ({ page: drawer }) => {
   let room = startPlayingRoom(testRoom("drawandguess"), Date.now() - 3100);
   room = advanceRoomGame(room, Date.now());

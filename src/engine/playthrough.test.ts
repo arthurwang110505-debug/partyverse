@@ -562,74 +562,7 @@ describe("full match playthroughs (all games reach results)", () => {
     expect(s.currentScores["p2"]).toBe(0);
   });
 
-  it("followme: everyone follows every command, streaks climb, a champion emerges", () => {
-    const rounds = new Map<number, boolean>();
-    const room = playMatch(
-      "followme",
-      (r, runner) => {
-        const s = r.gameState as {
-          phase: string;
-          command: number;
-          simonSays: boolean;
-          currentRound: number;
-          answers: Record<string, number>;
-        };
-        if (s.phase !== "command") return;
-        rounds.set(s.currentRound, s.simonSays);
-        if (!s.simonSays) return; // 老師沒說：hold still
-        for (const id of playerIds(r)) {
-          if (s.answers[id] === undefined) runner.submit(id, { type: "act", choice: s.command });
-        }
-      },
-      { settings: { rounds: 6, timer: 3 } },
-    );
-    const s = room.gameState as {
-      currentScores: Record<string, number>;
-      winnerId: string;
-      streaks: Record<string, number>;
-    };
-    const real = [...rounds.values()].filter(Boolean).length;
-    // Six perfect commands: base 10 (+speed/streak) on each real one, +5 for each trap held.
-    expect(rounds.size).toBe(6);
-    for (const id of playerIds(room)) {
-      expect(s.currentScores[id]).toBeGreaterThanOrEqual(real * 10 + (6 - real) * 5);
-      expect(s.streaks[id]).toBeGreaterThanOrEqual(3);
-    }
-    expect(s.winnerId).toBeTruthy();
-  });
-
-  it("followme: wrong moves bleed points and streaks while no-shows only earn on traps", () => {
-    const rounds = new Map<number, boolean>();
-    const room = playMatch(
-      "followme",
-      (r, runner) => {
-        const s = r.gameState as {
-          phase: string;
-          command: number;
-          simonSays: boolean;
-          answers: Record<string, number>;
-          currentRound: number;
-        };
-        if (s.phase !== "command") return;
-        rounds.set(s.currentRound, s.simonSays);
-        // p1 obeys 老師說 perfectly, p2 always does the wrong move, p3/p4 never move.
-        if (s.simonSays && s.answers["p1"] === undefined) runner.submit("p1", { type: "act", choice: s.command });
-        if (s.answers["p2"] === undefined) runner.submit("p2", { type: "act", choice: (s.command + 1) % 4 });
-      },
-      { settings: { rounds: 12, timer: 3 } },
-    );
-    const s = room.gameState as { currentScores: Record<string, number>; winnerId: string };
-    const real = [...rounds.values()].filter(Boolean).length;
-    const traps = rounds.size - real;
-    expect(rounds.size).toBe(12);
-    expect(real).toBeGreaterThanOrEqual(2);
-    expect(s.currentScores["p1"]).toBeGreaterThanOrEqual(real * 10 + traps * 5);
-    expect(s.currentScores["p2"]).toBe(0); // wrong moves clamp at zero, streak dead
-    expect(s.currentScores["p3"]).toBe(traps * 5); // holding still on a trap is the only thing p3 did right
-    expect(s.winnerId).toBe("p1");
-  });
-
-  it("registers exactly the twenty games", () => {
+  it("registers exactly the nineteen games", () => {
     expect(playableGameIds().sort()).toEqual(
       [
         "aibullshit",
@@ -649,7 +582,6 @@ describe("full match playthroughs (all games reach results)", () => {
         "simonsays",
         "wordchain",
         "brainteaser",
-        "followme",
         "geoguessr",
         "estimation",
       ].sort(),

@@ -28,7 +28,6 @@ const COLLECTIONS: Record<string, { arrays: string[]; maps: string[] }> = {
   simonsays: { arrays: ["outThisRound", "maxedOut"], maps: ["playerProgress"] },
   wordchain: { arrays: ["chain", "objectors"], maps: ["votes"] },
   brainteaser: { arrays: ["options", "riddleOrder", "usedPromptIds"], maps: ["answers", "roundPoints", "correctAt"] },
-  followme: { arrays: [], maps: ["answers", "roundPoints", "streaks"] },
   geoguessr: { arrays: ["locationOrder", "usedPromptIds"], maps: ["guesses", "distances", "roundPoints"] },
   estimation: {
     arrays: ["questionOrder", "usedPromptIds", "closestIds"],
